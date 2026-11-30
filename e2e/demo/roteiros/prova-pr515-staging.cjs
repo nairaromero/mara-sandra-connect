@@ -119,7 +119,7 @@ async function main() {
       const p2 = (n) => String(n).padStart(2, "0");
       const local = `${ini.getFullYear()}-${p2(ini.getMonth() + 1)}-${p2(ini.getDate())}T10:00`;
       await page.locator("#a-start").fill(local);
-      await page.locator("#a-end").fill(local.replace("T10:00", "T11:00"));
+      // Perícia tem uma data só desde 30/11/2026: o fim acompanha o início.
       await ler(page, 800);
       await estudio.still(page, "ato1-02-formulario");
       await clicar(page, page.getByRole("button", { name: /^Salvar$/ }));

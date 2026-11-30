@@ -140,8 +140,10 @@ test("remarcar a perícia leva as tarefas junto; depois, 'Compareceu' encerra a 
     .filter({ has: page.getByRole("heading", { name: "Editar agendamento" }) });
   await expect(painel).toBeVisible({ timeout: 20_000 });
 
+  // Perícia tem uma data só: o fim não aparece e acompanha o início.
+  await expect(painel.getByLabel("Data e hora")).toBeVisible();
+  await expect(painel.locator("#a-end")).toHaveCount(0);
   await painel.locator("#a-start").fill(inputDateTimeBR(remarcada));
-  await painel.locator("#a-end").fill(inputDateTimeBR(new Date(remarcada.getTime() + 3600_000)));
   await painel.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText(/2 tarefas acompanharam a nova data/)).toBeVisible({
     timeout: 20_000,
@@ -156,6 +158,14 @@ test("remarcar a perícia leva as tarefas junto; depois, 'Compareceu' encerra a 
   expect(new Date(conferir.due_at).toISOString()).toBe(
     new Date(remarcada.getTime() + 12 * DIA).toISOString(),
   );
+  // O fim acompanhou, com a mesma duração (1h).
+  const { data: ev } = await admin
+    .from("agenda_eventos")
+    .select("start_at, end_at")
+    .eq("id", eventoId)
+    .single();
+  expect(new Date(ev!.start_at).toISOString()).toBe(remarcada.toISOString());
+  expect(new Date(ev!.end_at).getTime() - new Date(ev!.start_at).getTime()).toBe(3600_000);
   for (const t of [confirmar, conferir]) {
     expect(new Date(t.metadata.pericia_em).toISOString()).toBe(remarcada.toISOString());
     expect(t.metadata.evento_id).toBe(eventoId);

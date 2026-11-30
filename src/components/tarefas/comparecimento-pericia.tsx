@@ -23,7 +23,7 @@ import type { TarefaComJoins } from "@/lib/tarefas/types";
 import { excluirTarefaComMotivo } from "@/lib/tarefas/queries";
 import { useDestaque } from "@/lib/destaque/destaque-context";
 import { formatarBR } from "@/lib/fuso";
-import { proximoDiaUtil } from "@/lib/agenda/helpers";
+import { conferenciaJaExiste, proximoDiaUtil } from "@/lib/agenda/helpers";
 import { concluirPericiaDaTarefa } from "@/lib/agenda/queries";
 import { lerLista } from "@/lib/leitura";
 import { ehPericiaJudicial } from "@/lib/tarefas/pericia";
@@ -120,10 +120,12 @@ export function ComparecimentoPericia({
         // ou do judicial tem o dela (#397 — um processo não mexe no outro).
         let q = supabase
           .from("tarefas")
-          .select("id, status")
+          .select("id, status, metadata")
           .eq("caso_id", tarefa.caso_id)
           .eq("metadata->>acompanhamento_pericia", "true")
-          .eq("status", "a_fazer");
+          // Com as já concluídas: o resultado pode ter sido registrado ANTES
+          // de alguém confirmar o comparecimento.
+          .in("status", ["a_fazer", "fazendo", "feito"]);
         q = tarefa.processo_admin_id
           ? q.eq("processo_admin_id", tarefa.processo_admin_id)
           : q.is("processo_admin_id", null);
@@ -133,14 +135,16 @@ export function ComparecimentoPericia({
         // Erro não pode virar "não existe": criaria acompanhamento duplicado.
         // Pelo túnel, e não com `if (err) throw` à mão — dois estilos para a
         // mesma decisão é como a divergência recomeça (src/lib/leitura.ts).
-        const acomp = await lerLista<{ id: string; status: string }>(
+        const todas = await lerLista<{ id: string; status: string; metadata: unknown }>(
           q,
-          "acompanhamento de perícia aberto neste processo",
+          "acompanhamento de perícia neste processo",
         );
+        const acomp = todas.filter((t) => t.status !== "feito");
 
         if (compareceu) {
-          // Garante que o acompanhamento do resultado existe.
-          if (acomp.length === 0) {
+          // Garante que o acompanhamento do resultado existe — sem recriar o
+          // que já foi concluído para esta mesma perícia.
+          if (!conferenciaJaExiste(meta, todas)) {
             const due = proximoDiaUtil(
               new Date(Date.now() + DIAS_ATE_PRIMEIRA_CONFERENCIA * 86400_000),
             );

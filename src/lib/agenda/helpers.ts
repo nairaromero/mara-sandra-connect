@@ -204,3 +204,34 @@ export function prazoAposRemarcar(
   if ((meta.checagens?.length ?? 0) > 0) return undefined;
   return calcularDueAtRelativo(ancora, new Date(startDepois), offsetDias) ?? undefined;
 }
+
+/**
+ * As duas tarefas são da MESMA perícia? Pelo evento que apontam; sem ele, pela
+ * data da perícia que guardam. `null` quando não dá para saber (tarefa antiga,
+ * sem nenhum dos dois).
+ */
+export function mesmaPericia(a: AncoraDaTarefa, b: AncoraDaTarefa): boolean | null {
+  if (a.evento_id && b.evento_id) return a.evento_id === b.evento_id;
+  if (a.pericia_em && b.pericia_em) {
+    return new Date(a.pericia_em).getTime() === new Date(b.pericia_em).getTime();
+  }
+  return null;
+}
+
+/**
+ * A conferência do resultado/laudo DESTA perícia já existe? Conta a que já foi
+ * concluída: quem registrou o laudo antes de confirmar o comparecimento não
+ * pode ver a conferência nascer de novo (Naira, 30/11/2026). Tarefa antiga,
+ * que não diz de qual perícia é, só conta enquanto está aberta — senão a
+ * conferência concluída de uma perícia de meses atrás impediria a da próxima.
+ */
+export function conferenciaJaExiste(
+  comparecimento: AncoraDaTarefa,
+  conferencias: Array<{ status: string; metadata: unknown }>,
+): boolean {
+  return conferencias.some((c) => {
+    const mesma = mesmaPericia(comparecimento, (c.metadata ?? {}) as AncoraDaTarefa);
+    if (mesma !== null) return mesma;
+    return c.status === "a_fazer" || c.status === "fazendo";
+  });
+}
