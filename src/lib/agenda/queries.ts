@@ -27,6 +27,9 @@ export async function buscarEventoMesmoDia(
     .select("id, start_at")
     .eq("caso_id", casoId)
     .eq("tipo", tipo)
+    // Só o que ainda está marcado: perícia já dada por realizada naquele dia
+    // não é "já tem perícia marcada" (Naira, 30/11/2026).
+    .is("concluido_em", null)
     .gte("start_at", deLocalBR(inicio).toISOString())
     .lt("start_at", deLocalBR(fim).toISOString())
     .limit(1);

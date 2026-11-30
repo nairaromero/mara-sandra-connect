@@ -104,6 +104,14 @@ test("excluir a perícia pede o motivo e leva junto a tarefa dela", async ({ pag
   expect(ands![0].titulo).toContain("Perícia excluída da agenda");
   expect(ands![0].descricao).toContain("Motivo: Agendada em duplicidade");
   expect(ands![0].visivel_parceiro).toBe(false);
+  // O andamento da exclusão diz "Estava marcada para…": isso não é um
+  // agendamento, e não pode abrir tarefa de aviso de perícia.
+  const { data: avisos } = await admin
+    .from("tarefas")
+    .select("id")
+    .eq("caso_id", casoId)
+    .like("origem_ref", "andamento:%");
+  expect(avisos).toHaveLength(0);
   const { data: log } = await admin
     .from("tarefas_excluidas")
     .select("motivo")
