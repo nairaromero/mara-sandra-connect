@@ -408,6 +408,12 @@ o sistema em produção. Quando chegar, vale o seguinte:
   `_shared/comprovante-agendamento.ts` (`@shared/…`). Na dúvida, recusa. A lib da tela lança
   `NaoEAgendamento`; os formulários mostram a mensagem, sem preencher nem anexar; `<CampoComprovante>`
   é o campo, com "Remover". Régua: `e2e/unit/comprovante-agendamento.test.ts`.
+  Aviso de perícia só nasce de AGENDAMENTO (30/11): `tg_rascunho_pericia_andamento` lê o TEXTO do
+  andamento ("perícia" + "marcad|agendad|remarcad|designad") e abre a tarefa de aviso. Andamento que o
+  próprio sistema grava sobre uma perícia já agendada (comparecimento, resultado/laudo, exclusão) leva
+  a marca no metadata e o gatilho pula — sem isso, a frase do sistema ou a justificativa digitada
+  abriam um aviso a cada clique. Andamento novo desses fluxos: gravar uma das marcas que o gatilho
+  conhece. Prova: `e2e/tests/pericia-registro-nao-gera-aviso.spec.ts`.
 - **Quem muda ACESSO audita** (desde 2026-09-27, `migration_rbac_25`/`26`; desenho em
   planning/AUDITABILIDADE.md): papel, permissão, status do vínculo, titularidade e staff
   chamam `private.auditar` com o antes e o depois; apagar cliente, documento ou andamento
