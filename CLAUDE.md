@@ -390,6 +390,11 @@ o sistema em produção. Quando chegar, vale o seguinte:
   comparecimento encerra a perícia) e `reancorar_tarefa_do_evento` (remarcar leva as tarefas). Ao
   escrever em tabela com escopo a partir de outra ação, não usar `.update()` direto.
   Prova: `e2e/tests/pericia-consequencias-escopo.spec.ts` (conta de assistente).
+  Comprovante de agendamento (30/11): a leitura por IA devolve `eh_agendamento`, e quem decide se
+  ela VALE é `avaliarComprovante` (`_shared/comprovante-agendamento.ts`, `@shared/…`) — recusa o que
+  não é agendamento e o que veio sem data, hora nem local. A lib da tela (`src/lib/agenda/comprovante.ts`)
+  lança `NaoEAgendamento`; os formulários de tarefa e de agenda só mostram a mensagem, sem preencher
+  nem anexar. Régua: `e2e/unit/comprovante-agendamento.test.ts`.
 - **Quem muda ACESSO audita** (desde 2026-09-27, `migration_rbac_25`/`26`; desenho em
   planning/AUDITABILIDADE.md): papel, permissão, status do vínculo, titularidade e staff
   chamam `private.auditar` com o antes e o depois; apagar cliente, documento ou andamento

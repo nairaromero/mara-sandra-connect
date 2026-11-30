@@ -21,6 +21,7 @@ import {
   mesmoNome,
   subirComprovanteDocumento,
   type CamposComprovante,
+  NaoEAgendamento,
 } from "@/lib/agenda/comprovante";
 
 import { Button } from "@/components/ui/button";
@@ -249,6 +250,10 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
         toast.success("Publicação lida — confira os campos preenchidos.");
       }
     } catch (e) {
+      if (e instanceof NaoEAgendamento) {
+        toast.error("Não é uma publicação de agendamento", { description: e.message });
+        return;
+      }
       console.error("extrair publicação falhou:", e);
       toast.error("Falha ao ler a publicação. Preencha os campos na mão.");
     } finally {
@@ -278,6 +283,10 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
         toast.success("Comprovante lido — confira os campos preenchidos.");
       }
     } catch (e) {
+      if (e instanceof NaoEAgendamento) {
+        toast.error("Não é um comprovante de agendamento", { description: e.message });
+        return;
+      }
       console.error("extrair comprovante falhou:", e);
       toast.error("Falha ao ler o comprovante. Preencha os campos na mão.");
     } finally {
@@ -529,6 +538,24 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
     return processoDoToken(processoToken);
   }
 
+  // Perícia e audiência têm UMA data (pedido da Naira, 30/11/2026): o fim não
+  // aparece e acompanha o início, mantendo a duração que o compromisso já tem
+  // (a do template, 1h, ou a que foi gravada). Os outros tipos — reunião,
+  // atendimento, ausência de vários dias — seguem com início e fim.
+  const dataUnica = tipo === "pericia" || tipo === "audiencia";
+  function trocarInicio(novo: string) {
+    if (dataUnica && novo) {
+      const ini = startInput ? new Date(inputDatetimeToIso(startInput)).getTime() : NaN;
+      const fim = endInput ? new Date(inputDatetimeToIso(endInput)).getTime() : NaN;
+      const duracao = fim > ini ? fim - ini : 3600_000;
+      const novoIni = new Date(inputDatetimeToIso(novo)).getTime();
+      if (!Number.isNaN(novoIni)) {
+        setEndInput(isoToInputDatetime(new Date(novoIni + duracao).toISOString()));
+      }
+    }
+    setStartInput(novo);
+  }
+
   // Perícia/audiência com frente cadastrada no caso: processo obrigatório.
   const processoObrigatorio =
     (tipo === "pericia" || tipo === "audiencia") && !!casoId && processosDoCaso.length > 0;
@@ -539,7 +566,7 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
       return;
     }
     if (!startInput || !endInput) {
-      toast.error("Início e fim são obrigatórios.");
+      toast.error(dataUnica ? "A data é obrigatória." : "Início e fim são obrigatórios.");
       return;
     }
     const startIso = inputDatetimeToIso(startInput);
@@ -1076,24 +1103,26 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="a-start">Início</Label>
+            <div className={"space-y-1.5" + (dataUnica ? " sm:col-span-2" : "")}>
+              <Label htmlFor="a-start">{dataUnica ? "Data e hora" : "Início"}</Label>
               <Input
                 id="a-start"
                 type="datetime-local"
                 value={startInput}
-                onChange={(e) => setStartInput(e.target.value)}
+                onChange={(e) => trocarInicio(e.target.value)}
               />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="a-end">Fim</Label>
-              <Input
-                id="a-end"
-                type="datetime-local"
-                value={endInput}
-                onChange={(e) => setEndInput(e.target.value)}
-              />
-            </div>
+            {!dataUnica && (
+              <div className="space-y-1.5">
+                <Label htmlFor="a-end">Fim</Label>
+                <Input
+                  id="a-end"
+                  type="datetime-local"
+                  value={endInput}
+                  onChange={(e) => setEndInput(e.target.value)}
+                />
+              </div>
+            )}
             <p className="text-xs text-muted-foreground sm:col-span-2">
               Horário de Brasília — é o que vai no aviso ao parceiro e ao cliente, não importa de
               onde você agenda.

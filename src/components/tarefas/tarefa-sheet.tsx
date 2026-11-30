@@ -43,6 +43,7 @@ import {
   mesmoNome,
   subirComprovanteDocumento,
   type CamposComprovante,
+  NaoEAgendamento,
 } from "@/lib/agenda/comprovante";
 import { AvisoParceiroEvento } from "@/components/agenda/aviso-parceiro-evento";
 import {
@@ -300,6 +301,10 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
         toast.success("Publicação lida — confira os campos preenchidos.");
       }
     } catch (e) {
+      if (e instanceof NaoEAgendamento) {
+        toast.error("Não é uma publicação de agendamento", { description: e.message });
+        return;
+      }
       console.error("extrair publicação falhou:", e);
       toast.error("Falha ao ler a publicação. Preencha os campos na mão.");
     } finally {
@@ -339,6 +344,10 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
         toast.success("Comprovante lido — confira os campos preenchidos.");
       }
     } catch (e) {
+      if (e instanceof NaoEAgendamento) {
+        toast.error("Não é um comprovante de agendamento", { description: e.message });
+        return;
+      }
       console.error("extrair comprovante falhou:", e);
       toast.error("Falha ao ler o comprovante. Preencha os campos na mão.");
     } finally {

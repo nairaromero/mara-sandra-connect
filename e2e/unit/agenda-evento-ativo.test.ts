@@ -2,6 +2,7 @@
 // (Naira, 27/11/2026). Rodar: bun test e2e/unit/agenda-evento-ativo.test.ts
 import { describe, expect, test } from "bun:test";
 import {
+  conferenciaJaExiste,
   eventoAtivo,
   eventoDaPericia,
   prazoAposRemarcar,
@@ -82,5 +83,37 @@ describe("prazoAposRemarcar", () => {
     expect(
       prazoAposRemarcar({ ancora_prazo: "agenda", checagens: ["2026-12-01"] }, due, 10, nova),
     ).toBeUndefined();
+  });
+});
+
+// Resultado registrado ANTES de confirmar o comparecimento (Naira, 30/11/2026):
+// confirmar depois não pode recriar a conferência.
+describe("conferenciaJaExiste", () => {
+  const P = "2026-12-08T13:53:00.000Z";
+  test("conferência já concluída da mesma perícia conta (pelo evento ou pela data)", () => {
+    expect(
+      conferenciaJaExiste({ evento_id: "e1", pericia_em: P }, [
+        { status: "feito", metadata: { evento_id: "e1" } },
+      ]),
+    ).toBe(true);
+    expect(
+      conferenciaJaExiste({ pericia_em: P }, [
+        { status: "feito", metadata: { pericia_em: "2026-12-08T13:53:00+00:00" } },
+      ]),
+    ).toBe(true);
+  });
+  test("conferência concluída de OUTRA perícia do processo não conta", () => {
+    expect(
+      conferenciaJaExiste({ evento_id: "e2", pericia_em: P }, [
+        { status: "feito", metadata: { evento_id: "e1", pericia_em: "2026-06-01T12:00:00Z" } },
+      ]),
+    ).toBe(false);
+  });
+  test("tarefa antiga, sem dizer de qual perícia é: só conta aberta", () => {
+    expect(conferenciaJaExiste({ pericia_em: P }, [{ status: "feito", metadata: {} }])).toBe(false);
+    expect(conferenciaJaExiste({ pericia_em: P }, [{ status: "a_fazer", metadata: {} }])).toBe(true);
+  });
+  test("nenhuma conferência: não existe", () => {
+    expect(conferenciaJaExiste({ pericia_em: P }, [])).toBe(false);
   });
 });

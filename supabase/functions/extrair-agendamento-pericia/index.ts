@@ -51,9 +51,16 @@ const SYSTEM =
   "houver, em uma linha.\n" +
   "4. servico sem o prefixo 'AGENDAMENTO - ' (ex.: 'Pericia medica de " +
   "auxilio-acidente').\n" +
-  "5. requerente = nome completo do periciando como impresso.\n\n" +
+  "5. requerente = nome completo do periciando como impresso.\n" +
+  "6. eh_agendamento = true SOMENTE se o documento for um comprovante/protocolo " +
+  "de agendamento de pericia, ou uma intimacao/publicacao que marque pericia " +
+  "ou audiencia. Qualquer outra coisa — nota fiscal, recibo, fatura, boleto, " +
+  "documento pessoal, laudo, exame, contrato, texto sem agendamento — e " +
+  "eh_agendamento = false, e TODOS os outros campos ficam null: uma data ou um " +
+  "endereco impressos num documento que nao e agendamento NAO sao a data nem o " +
+  "local de uma pericia.\n\n" +
   "RESPONDA APENAS com JSON neste formato exato:\n" +
-  '{"data": "AAAA-MM-DD" | null, "hora": "HH:MM" | null, "local": string | null, ' +
+  '{"eh_agendamento": true | false, "data": "AAAA-MM-DD" | null, "hora": "HH:MM" | null, "local": string | null, ' +
   '"endereco": string | null, "protocolo": string | null, "servico": string | null, ' +
   '"requerente": string | null}';
 

@@ -2,18 +2,34 @@
 // Compartilhado entre TarefaSheet e AgendaSheet (os dois agendam perícia).
 
 import { supabase } from "@/lib/supabase";
+import { avaliarComprovante, type CamposComprovante } from "@shared/comprovante-agendamento";
 
-export interface CamposComprovante {
-  data?: string | null;
-  hora?: string | null;
-  local?: string | null;
-  endereco?: string | null;
-  protocolo?: string | null;
-  servico?: string | null;
-  requerente?: string | null;
+export type { CamposComprovante } from "@shared/comprovante-agendamento";
+
+/**
+ * O arquivo (ou o texto colado) foi lido, mas não é um agendamento. Quem chama
+ * mostra a mensagem e NÃO preenche nada — nem anexa o arquivo ao caso.
+ */
+export class NaoEAgendamento extends Error {
+  constructor(oQue: "arquivo" | "texto", motivo: string) {
+    super(
+      oQue === "arquivo"
+        ? `Este arquivo ${motivo}. Nada foi preenchido — confira se anexou o documento certo.`
+        : `Este texto ${motivo}. Nada foi preenchido — confira se colou a publicação certa.`,
+    );
+    this.name = "NaoEAgendamento";
+  }
 }
 
-/** Lê o PDF/foto via extrair-agendamento-pericia. null = não conseguiu ler. */
+function conferir(campos: CamposComprovante | null, oQue: "arquivo" | "texto") {
+  if (!campos) return null;
+  const av = avaliarComprovante(campos);
+  if (!av.ok) throw new NaoEAgendamento(oQue, av.motivo);
+  return campos;
+}
+
+/** Lê o PDF/foto via extrair-agendamento-pericia. null = não conseguiu ler;
+ *  lança `NaoEAgendamento` quando o documento não é um agendamento. */
 export async function extrairComprovante(file: File): Promise<CamposComprovante | null> {
   const base64 = await new Promise<string>((resolve, reject) => {
     const r = new FileReader();
@@ -27,7 +43,7 @@ export async function extrairComprovante(file: File): Promise<CamposComprovante 
     },
   });
   if (error) throw error;
-  return (data as { campos?: CamposComprovante | null } | null)?.campos ?? null;
+  return conferir((data as { campos?: CamposComprovante | null } | null)?.campos ?? null, "arquivo");
 }
 
 /** Idem, mas a partir do TEXTO colado da publicação/intimação. */
@@ -36,7 +52,7 @@ export async function extrairDePublicacao(texto: string): Promise<CamposComprova
     body: { texto },
   });
   if (error) throw error;
-  return (data as { campos?: CamposComprovante | null } | null)?.campos ?? null;
+  return conferir((data as { campos?: CamposComprovante | null } | null)?.campos ?? null, "texto");
 }
 
 /**
