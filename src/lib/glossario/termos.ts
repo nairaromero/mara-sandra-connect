@@ -383,7 +383,7 @@ export const TERMOS: Array<Termo> = [
     termo: "Exigência",
     categoria: "casos",
     definicao:
-      "O pedido do INSS ou da Justiça para complementar o processo, com prazo. No sistema vira, a partir de um template, as solicitações de documento e uma tarefa de prazo, para ninguém perder a data. Na exigência do INSS os 30 dias seguem a contagem de prazo do escritório: começam no próximo dia útil depois do andamento.",
+      "O pedido do INSS ou da Justiça para complementar o processo, com prazo. No sistema vira, a partir de um template, as solicitações de documento e uma tarefa de prazo, para ninguém perder a data. Na exigência do INSS os 30 dias seguem a contagem de prazo do escritório: começam no próximo dia útil depois do andamento (do e-mail do INSS, quando é o robô que abre; do dia em que a equipe aplica o template, quando é à mão). A tarefa FATAL vence um dia antes do fatal, e o parceiro vê o fatal menos três.",
     veja: ["solicitacao-documento", "tarefa", "template-tarefa", "janela-prazo", "contagem-prazo"],
   },
   {
@@ -430,7 +430,7 @@ export const TERMOS: Array<Termo> = [
     sinonimos: ["início do prazo", "fatal menos 1", "prazo no fim de semana", "dia útil"],
     categoria: "casos",
     definicao:
-      "A regra do escritório para prazo judicial e administrativo. A publicação ou o andamento do INSS chega num dia e o prazo começa a contar no próximo dia útil — veio na sexta, o primeiro dia é a segunda. O sistema trabalha com o fatal menos um dia. E nenhum prazo cai em sábado ou domingo: o que terminaria no fim de semana volta para a sexta; se essa sexta já passou, vai para a segunda. Vale para tarefas e para o prazo do parceiro nos pedidos de documento, por qualquer caminho que o prazo nasça. Perícia e agenda ficam de fora: ali a data é a do compromisso. O sistema não conhece feriados — esses, quem cuida do caso confere.",
+      "A regra do escritório para prazo judicial e administrativo. A publicação ou o andamento do INSS chega num dia e o prazo começa a contar no próximo dia útil — veio na sexta, o primeiro dia é a segunda. Vale para todo prazo que o sistema calcula em dias a partir de hoje: um prazo de 1 dia criado na sexta vence na segunda; de 2 dias, na terça. Nos prazos LEGAIS (os 30 dias da exigência do INSS, o prazo da publicação judicial, o recurso) o sistema trabalha com o fatal menos um dia; nos prazos internos dos templates, o número é o que o escritório escolheu e não se tira nada. Nenhum prazo cai em sábado ou domingo: o que terminaria no fim de semana volta para a sexta; se essa sexta é hoje ou já passou, vai para a segunda. Prazo travado (fatal, com teto ou com relógio) só vai para a segunda se ela couber no limite; senão fica na sexta. Vale para tarefas e para o prazo do parceiro nos pedidos de documento, por qualquer caminho que o prazo nasça. Tarefa de perícia e a agenda ficam de fora: ali a data é a do compromisso. O sistema não conhece feriados — esses, quem cuida do caso confere.",
     veja: ["relogio-prazo", "janela-prazo", "exigencia", "tarefa"],
     publico: "interno",
   },
@@ -450,7 +450,7 @@ export const TERMOS: Array<Termo> = [
     categoria: "casos",
     publico: "interno",
     definicao:
-      "Um conjunto de tarefas, solicitações de documento e, às vezes, um compromisso na agenda, que se aplica a um caso de uma vez (atalho “Template” na tarefa) para padronizar rotinas como exigência, pós-protocolo ou perícia; alguns só registram um andamento. Cada escritório tem os seus, copiados do catálogo quando ele foi criado; quem pode editar o caso aplica. Alguns templates só cabem num tipo de processo: com um processo judicial escolhido, os do INSS saem da lista, e com um requerimento saem os judiciais (Perícia INSS × Perícia Judicial, Exigência INSS × Exigência Judicial). Os demais aparecem sempre.",
+      "Um conjunto de tarefas, solicitações de documento e, às vezes, um compromisso na agenda, que se aplica a um caso de uma vez (atalho “Template” na tarefa) para padronizar rotinas como exigência, pós-protocolo ou perícia; alguns só registram um andamento. Cada escritório tem os seus, copiados do catálogo quando ele foi criado; quem pode editar o caso aplica. Cada template pode ser de processo administrativo, de processo judicial ou livre. Quem manda é o processo escolhido no formulário: com um processo judicial, os templates administrativos saem da lista (Perícia INSS, Exigência INSS, Indeferido, entre outros); com um requerimento, saem os judiciais (Perícia Judicial, Exigência Judicial). Os livres aparecem sempre. Se o processo é trocado depois e o template escolhido deixa de caber, ele sai junto com o que tinha preenchido, e a tela avisa; na agenda, quando só um template daquele tipo cabe no processo novo, ele entra no lugar.",
     veja: ["tarefa", "exigencia", "catalogo-escritorio"],
   },
   {
@@ -459,7 +459,7 @@ export const TERMOS: Array<Termo> = [
     sinonimos: ["compromisso", "audiência"],
     categoria: "casos",
     definicao:
-      "Os compromissos do escritório: perícias, audiências, guichê OAB, atendimentos, reuniões e compromissos internos. Toda perícia agendada entra aqui sozinha; as tarefas sobre ela (acompanhar, contatar) ficam em Tarefas. Compromisso dado por realizado sai dos ativos do caso e fica em Arquivados. O parceiro vê só as perícias e audiências dos casos dele, e o assistente só edita os compromissos atribuídos a ele. Datas sempre no horário de Brasília.",
+      "Os compromissos do escritório: perícias, audiências, guichê OAB, atendimentos, reuniões e compromissos internos. Toda perícia agendada entra aqui sozinha; as tarefas sobre ela (acompanhar, contatar) ficam em Tarefas. Perícia e audiência têm uma data só (o fim acompanha o início); os outros tipos têm início e fim. Compromisso dado por realizado sai dos ativos do caso e fica em Arquivados. Perícia e audiência não se excluem sem motivo, como tarefa: o motivo fica nos andamentos do caso e as tarefas ligadas saem junto. O parceiro vê só as perícias e audiências dos casos dele, e o assistente só edita os compromissos atribuídos a ele. Datas sempre no horário de Brasília.",
     veja: ["pericia", "tarefa"],
   },
   {
@@ -468,7 +468,7 @@ export const TERMOS: Array<Termo> = [
     sinonimos: ["perícia médica", "perícia do INSS", "perícia judicial"],
     categoria: "casos",
     definicao:
-      "O exame do INSS ou da Justiça, com data e local. Toda perícia agendada entra na agenda sozinha e gera tarefas de lembrete e acompanhamento. O aviso ao parceiro é revisado no próprio agendamento ou vira a tarefa “Enviar aviso ao parceiro”. Remarcou a perícia na agenda, as tarefas dela vão junto para a nova data. Responder se o cliente compareceu encerra o agendamento, que sai dos ativos do caso — mesmo quando o compromisso está no nome de outra pessoa da equipe, porque é consequência da resposta. O que vem depois depende de onde a perícia corre: no INSS o resultado é o desfecho (deferido ou indeferido); na Justiça sai um laudo, e o processo segue.",
+      "O exame do INSS ou da Justiça, com data e local. Toda perícia agendada entra na agenda sozinha e gera tarefas de lembrete e acompanhamento, que ficam ligadas àquela perícia. O aviso ao parceiro é revisado no próprio agendamento ou vira a tarefa “Enviar aviso ao parceiro”. Ao anexar o comprovante, a IA preenche data e local — e recusa o arquivo que não é um agendamento, sem preencher nada. Remarcou a perícia editando a data na agenda, as tarefas abertas ligadas a ela vão junto. Responder se o cliente compareceu encerra aquela perícia, que sai dos ativos do caso — mesmo quando o compromisso está no nome de outra pessoa da equipe, porque é consequência da resposta; perícia concluída por engano pode ser reaberta na agenda. Registrar comparecimento ou resultado de uma perícia que ainda não aconteceu é possível, mas o sistema pergunta e exige a justificativa, que fica no andamento do caso. O que vem depois depende de onde a perícia corre: no INSS o resultado é o desfecho (deferido ou indeferido); na Justiça sai um laudo, e o processo segue.",
     veja: ["agenda", "tarefa", "laudo-pericia-judicial"],
   },
   {
@@ -477,7 +477,7 @@ export const TERMOS: Array<Termo> = [
     sinonimos: ["laudo pericial", "laudo favorável", "laudo desfavorável", "conferir laudo"],
     categoria: "casos",
     definicao:
-      "O que o perito junta ao processo depois da perícia judicial. Diferente da perícia do INSS, o laudo não é a decisão: favorável, parcialmente favorável ou desfavorável, o processo segue até a sentença. Por isso a tarefa “Conferir laudo da perícia judicial” registra o laudo e abre a análise dele — nunca as tarefas de benefício concedido. Perícia ligada a processo judicial é sempre tratada assim, qualquer que seja o template usado. Quando o tribunal publica a intimação para manifestar sobre o laudo, o sistema avisa na tarefa de conferência e traz o prazo dela para hoje, mas não conclui nem classifica: a publicação não diz o resultado, e ler o laudo é de quem cuida do caso. A análise do laudo é uma só por laudo, venha da publicação ou do registro na tarefa.",
+      "O que o perito junta ao processo depois da perícia judicial. Diferente da perícia do INSS, o laudo não é a decisão: favorável, parcialmente favorável ou desfavorável, o processo segue até a sentença. Por isso a tarefa “Conferir laudo da perícia judicial” registra o laudo e abre a análise dele — nunca as tarefas de benefício concedido. Perícia ligada a processo judicial é sempre tratada assim, qualquer que seja o template usado. Quando o tribunal publica a intimação para manifestar sobre o laudo, cada publicação gera a sua tarefa com prazo. Havendo uma perícia aguardando laudo naquele processo, o sistema também avisa na conferência dela e traz o prazo para hoje, sem concluir nem classificar: a publicação não diz o resultado, e ler o laudo é de quem cuida do caso. Havendo mais de uma, ele não marca nenhuma e abre “Analisar publicação do laudo”, para alguém ver de qual perícia é.",
     veja: ["pericia", "tarefa", "contagem-prazo"],
     publico: "interno",
   },

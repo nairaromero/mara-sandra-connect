@@ -47,3 +47,27 @@ export function baseDaContagem(evento: string): string {
 export function fatalEmDiasCorridos(evento: string, dias: number): string {
   return somarDias(baseDaContagem(evento), dias);
 }
+
+/**
+ * O dia em que vence um prazo INTERNO de `dias` contados de `hoje` (o número
+ * que o escritório pôs no template): 0 é hoje; de 1 em diante conta do próximo
+ * dia útil, e o que cair em sábado/domingo volta para a sexta.
+ * Não tira um dia: "fatal menos 1" é só para prazo LEGAL (`prazoLegalNoSistema`).
+ */
+export function diaDoPrazo(hoje: string, dias: number): string {
+  if (dias < 1) return hoje;
+  return recuaFimDeSemana(fatalEmDiasCorridos(hoje, dias));
+}
+
+/**
+ * O dia com que o sistema trabalha num prazo LEGAL de `dias` (exigência do
+ * INSS, recurso): o fatal menos 1; caindo em sábado/domingo, a sexta.
+ */
+export function prazoLegalNoSistema(evento: string, dias: number): string {
+  return vesperaDoFatal(fatalEmDiasCorridos(evento, dias));
+}
+
+/** Fatal menos 1, fora do fim de semana — para quando o fatal já é conhecido. */
+export function vesperaDoFatal(fatal: string): string {
+  return recuaFimDeSemana(somarDias(fatal, -1));
+}

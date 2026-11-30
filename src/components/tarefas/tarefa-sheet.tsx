@@ -46,6 +46,7 @@ import {
   NaoEAgendamento,
 } from "@/lib/agenda/comprovante";
 import { CampoComprovante } from "@/components/agenda/campo-comprovante";
+import { prazoEmDiasNesteHorario } from "@/lib/tarefas/prazo-em-dias";
 import { AvisoParceiroEvento } from "@/components/agenda/aviso-parceiro-evento";
 import {
   PRIORIDADE_LABEL,
@@ -128,8 +129,6 @@ import {
   relogioDoProcesso,
   mensagemTrava,
   recuaFimDeSemana,
-  prazoForaDoFimDeSemana,
-  diaForaDoFimDeSemana,
   fatalEmDiasCorridos,
   relogioEtapasPrevistas,
   somarDias,
@@ -328,6 +327,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
     // pessoa" não teria com o que comparar (review #3).
     if (!ctxCaso?.cliente_nome) {
       toast.error("Os dados do caso ainda estão carregando — tente de novo em instantes.");
+      setVersaoComprovante((v) => v + 1);
       return;
     }
     setExtraindoComprovante(true);
@@ -454,9 +454,20 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
     if (!templateSelecionado) return;
     const t = templates.find((x) => x.nome === templateSelecionado);
     if (!t || templateCabeNoProcesso(t, naturezaProcesso)) return;
+    // Sai o template E o que ele preencheu: senão sobrava título, descrição e
+    // tipo de "Perícia INSS" num processo judicial, prontos para salvar.
     setTemplateSelecionado("");
+    setTitulo("");
+    setDescricao("");
+    setTipo("interna");
+    setPrioridade(3);
+    setDueDate("");
+    setLocal("");
+    setComprovanteFile(null);
+    setComprovanteDivergente(null);
+    setVersaoComprovante((v) => v + 1);
     toast.info(
-      `O template "${t.rotulo ?? t.nome}" não cabe em processo ${ROTULO_NATUREZA[naturezaProcesso!]}.`,
+      `O template "${t.rotulo ?? t.nome}" não cabe em processo ${ROTULO_NATUREZA[naturezaProcesso!]}. O que ele tinha preenchido foi limpo.`,
     );
   }, [naturezaProcesso, templateSelecionado, templates]);
 
@@ -703,8 +714,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
         setDueDate("");
         setLocal("");
       } else if (typeof main.offset_dias === "number") {
-        const dt = new Date(Date.now() + main.offset_dias * 86400_000);
-        setDueDate(inputDateTimeValueFromIso(dt.toISOString()));
+        setDueDate(inputDateTimeValueFromIso(prazoEmDiasNesteHorario(main.offset_dias)));
       } else {
         setDueDate("");
       }
@@ -804,12 +814,11 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
   /** O que o form mostra no lugar do campo Data quando a data é automática. */
   function textoDataAutomatica(): string {
     const amanha = somarDias(hojeChaveBR(), 1);
-    // "Vence amanhã" — menos quando amanhã é fim de semana (o banco não deixa).
-    const vence = diaForaDoFimDeSemana(amanha, hojeChaveBR());
+    // "Vence amanhã" = o primeiro dia da contagem, que é o próximo dia útil:
+    // na sexta (e no fim de semana), segunda.
+    const vence = fatalEmDiasCorridos(hojeChaveBR(), 1);
     const venceJanela =
-      "Vence " +
-      (vence === amanha ? "amanhã" : vence === hojeChaveBR() ? "hoje" : "segunda") +
-      " (" + dataBR(vence) + ")";
+      "Vence " + (vence === amanha ? "amanhã" : "segunda") + " (" + dataBR(vence) + ")";
     if (soAndamentosSel) return "Este template só registra andamento no caso — não cria tarefa.";
     if (metaMainSel.analise_indeferimento === true) {
       if (!dataIndeferimento) {
@@ -921,20 +930,20 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
     }
     setSalvando(true);
     try {
-      // Prazo não cai em fim de semana. Quem garante é o banco (gatilho em
-      // tarefas); aqui a pessoa fica sabendo que a data mudou.
-      const metaAtual = (tarefa?.metadata ?? {}) as Record<string, unknown>;
-      const due_at =
-        dueCalculado && tipo !== "pericia"
-          ? prazoForaDoFimDeSemana(
-              dueCalculado,
-              new Date(),
-              metaAtual.prazo_fatal === true || "teto_em" in metaAtual || "relogio_id" in metaAtual,
-            )
-          : dueCalculado;
-      if (due_at && dueCalculado && due_at !== dueCalculado) {
-        toast.info(`O prazo caía no fim de semana: ficou para ${dataBR(due_at)}.`);
-      }
+      const due_at = dueCalculado;
+      // Prazo não cai em fim de semana — quem decide é o BANCO, na gravação
+      // (uma regra só). A tela compara o que mandou com o que voltou e avisa.
+      const avisarSeOPrazoMudou = (gravado: string | null | undefined) => {
+        if (!due_at || !gravado) return;
+        if (new Date(gravado).getTime() !== new Date(due_at).getTime()) {
+          toast.info(`O prazo caía no fim de semana: ficou para ${dataBR(gravado)}.`);
+        }
+      };
+      // Ao editar, o prazo só vai no pedido se a pessoa MEXEU na data. Senão,
+      // corrigir o título de uma tarefa atrasada reenviava o prazo (com os
+      // segundos arredondados) e a data dela mudava sozinha.
+      const prazoMudou =
+        !tarefa || inputDateTimeValueFromIso(tarefa.due_at) !== (dueDate ?? "");
       const proc = parseProcesso();
       if (editando && tarefa) {
         if (statusEfetivo === "feito" && tarefa.status !== "feito") {
@@ -947,7 +956,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
             return false;
           }
         }
-        await atualizarTarefa({
+        const atualizada = await atualizarTarefa({
           id: tarefa.id,
           patch: {
             titulo: titulo.trim(),
@@ -957,7 +966,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
             status: statusEfetivo,
             caso_id: casoId,
             responsavel_id: responsavelId,
-            due_at,
+            ...(prazoMudou ? { due_at } : {}),
             processo_admin_id: proc.processo_admin_id,
             processo_judicial_id: proc.processo_judicial_id,
             // Preserva o metadata e grava a flag da agenda quando e pericia.
@@ -971,6 +980,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
               : {}),
           },
         });
+        if (prazoMudou) avisarSeOPrazoMudou(atualizada.due_at);
         // Registra o adiamento do prazo fatal como andamento INTERNO: fica
         // gravado por que não foi cumprido, sem expor isso ao parceiro.
         if (justificativa && tarefa.caso_id) {
@@ -1240,6 +1250,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
             metadata: Object.keys(metaCriacao).length > 0 ? metaCriacao : undefined,
           });
           marcarDestaque(novaTarefa.id);
+          avisarSeOPrazoMudou(novaTarefa.due_at);
         }
 
         // ============== EXTRAS (todos itens que não foram o main) ==============
@@ -1382,7 +1393,8 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
               ancora === "prazo_fatal"
                 ? dueAtDoPrazoFatal(prazoFatal, item.offset_dias)
                 : typeof item.meta?.fatal_padrao_dias === "number" && prazoFatal
-                  ? dueAtDoPrazoFatal(prazoFatal, 0)
+                  ? // prazo LEGAL: o sistema trabalha com o fatal menos 1
+                    dueAtDoPrazoFatal(prazoFatal, -1)
                 : ancora === "agenda" || ancora === "sexta_antes_agenda"
                   ? calcularDueAtRelativo(ancora, agendaStart, item.offset_dias)
                   : calcularDueAtRelativo("hoje", null, item.offset_dias);

@@ -108,7 +108,9 @@ begin
       v_teto := private.recua_fim_de_semana(v_origem - 3);
       new.metadata := v_meta || jsonb_build_object('teto_em', v_teto, 'prazo_fatal_em', v_origem);
     end if;
-    new.due_at := private.fim_do_dia_brt(least(v_hoje + 1, v_teto));
+    -- Regra VIGENTE (migration_prazo_contagem_geral): "vence amanhã" é o primeiro
+    -- dia da contagem, o próximo dia útil.
+    new.due_at := private.fim_do_dia_brt(least(private.base_da_contagem(v_hoje) + 1, v_teto));
     return new;
   end if;
 

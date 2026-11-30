@@ -145,12 +145,12 @@ test("laudo favorável não vira benefício concedido", async ({ page }) => {
   ).toHaveLength(0);
   expect(tarefas).toHaveLength(4);
 
-  // A publicação chega DEPOIS do clique: entra na análise aberta, sem abrir outra.
+  // A publicação chega DEPOIS do clique: ela traz um PRAZO, então gera a tarefa
+  // dela — publicação nunca é engolida por uma análise que já existia.
   await publicar(casoId, judId, PUBLICACAO_DO_LAUDO);
   const depois = await analisesDoLaudo(casoId);
-  expect(depois).toHaveLength(1);
-  expect(depois[0].metadata.laudo_publicado_em).toBeTruthy();
-  expect(depois[0].descricao).toContain("Publicação sobre o laudo chegou em");
+  expect(depois).toHaveLength(2);
+  expect(depois.filter((t) => t.metadata.publicacao_acionavel === "laudo")).toHaveLength(1);
 });
 
 // O que o tribunal publica quando o laudo é juntado (texto real, de produção).
@@ -183,7 +183,7 @@ async function analisesDoLaudo(caso: string) {
   return data!;
 }
 
-async function casoComConferencia(nome: string) {
+async function casoComConferencia(nome: string, conferencias = 1) {
   const sufixo = `${nome} ${Date.now()}`;
   const { casoId: caso } = await seedClienteCaso(admin, { sufixo });
   const jud = await admin
@@ -193,17 +193,20 @@ async function casoComConferencia(nome: string) {
     .single();
   if (jud.error) throw new Error(jud.error.message);
   const titulo = `[E2E] Conferir laudo ${sufixo}`;
-  const { error } = await admin.from("tarefas").insert({
-    caso_id: caso,
-    tipo: "contato_cliente",
-    status: "a_fazer",
-    prioridade: 2,
-    origem: "manual",
-    titulo,
-    processo_judicial_id: jud.data.id,
-    due_at: new Date(Date.now() + 5 * 86400_000).toISOString(),
-    metadata: { acompanhamento_pericia: true, template_aplicado: "pericia_judicial" },
-  });
+  const { error } = await admin.from("tarefas").insert(
+    Array.from({ length: conferencias }, (_, i) => ({
+      caso_id: caso,
+      tipo: "contato_cliente",
+      status: "a_fazer",
+      prioridade: 2,
+      origem: "manual",
+      // a primeira leva o título "limpo"; as outras, o número da perícia
+      titulo: i === 0 ? titulo : `${titulo} (perícia ${i + 1})`,
+      processo_judicial_id: jud.data.id,
+      due_at: new Date(Date.now() + 5 * 86400_000).toISOString(),
+      metadata: { acompanhamento_pericia: true, template_aplicado: "pericia_judicial" },
+    })),
+  );
   if (error) throw new Error(error.message);
   return { caso, jud: jud.data.id as string, titulo };
 }
@@ -241,7 +244,7 @@ test("publicação sobre o laudo avisa a conferência, sem concluir; e a anális
   const card = page.locator("div.group").filter({ hasText: titulo }).first();
   await expect(card.getByText(/Chegou publicação sobre o laudo/)).toBeVisible({ timeout: 20_000 });
   await card.getByRole("button", { name: "Laudo favorável" }).click();
-  await expect(page.getByText(/a análise do laudo já está aberta neste processo/)).toBeVisible({
+  await expect(page.getByText(/a análise deste laudo já foi aberta neste processo/)).toBeVisible({
     timeout: 20_000,
   });
   expect((await conferencia(caso, titulo)).status).toBe("feito");
@@ -255,4 +258,40 @@ test("publicação que só cita 'laudos' não avisa nada", async () => {
   expect(c.metadata.laudo_publicado_em).toBeUndefined();
   expect(new Date(c.due_at).getTime()).toBeGreaterThan(Date.now());
   expect(await analisesDoLaudo(caso)).toHaveLength(0);
+});
+
+test("duas perícias aguardando laudo: a publicação não marca nenhuma e pede para alguém olhar", async () => {
+  const { caso, jud } = await casoComConferencia("Dois laudos", 2);
+  await publicar(caso, jud, PUBLICACAO_DO_LAUDO);
+
+  // A publicação não diz de qual perícia é: nenhuma conferência é avisada.
+  const { data: confs, error } = await admin
+    .from("tarefas")
+    .select("metadata, due_at")
+    .eq("caso_id", caso)
+    .eq("metadata->>acompanhamento_pericia", "true");
+  if (error) throw error;
+  expect(confs).toHaveLength(2);
+  for (const c of confs!) {
+    expect(c.metadata.laudo_publicado_em).toBeUndefined();
+    expect(new Date(c.due_at).getTime()).toBeGreaterThan(Date.now());
+  }
+
+  // Em vez disso nasce a tarefa de olhar a publicação, com prazo.
+  const analises = await analisesDoLaudo(caso);
+  expect(analises).toHaveLength(1);
+  expect(analises[0].titulo).toMatch(/^Analisar publicação do laudo/);
+  expect(analises[0].descricao).toContain("Há 2 perícias aguardando laudo neste processo");
+});
+
+test("segundo laudo do mesmo processo ganha a tarefa de prazo dele", async () => {
+  const { caso, jud } = await casoComConferencia("Laudo médico e social");
+  await publicar(caso, jud, PUBLICACAO_DO_LAUDO);
+  await publicar(
+    caso,
+    jud,
+    "Manifestem-se as partes, no prazo de 15 dias (art. 477, §1º, do CPC), sobre o laudo social.",
+  );
+  // Duas publicações, duas tarefas: a segunda não some dentro da primeira.
+  expect(await analisesDoLaudo(caso)).toHaveLength(2);
 });

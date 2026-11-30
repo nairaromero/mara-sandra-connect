@@ -14,8 +14,8 @@
 --   1. prazo em dia útil: fica como está;
 --   2. prazo em sábado/domingo: recua para a SEXTA, mesmo horário
 --      (`private.recua_fim_de_semana`, a conta que o relógio de prazos já usa);
---   3. se essa sexta já passou — o prazo NASCEU no fim de semana, ou na sexta
---      depois do horário —, vai para a SEGUNDA: prazo não nasce vencido;
+--   3. se essa sexta é hoje ou já passou — o prazo NASCEU no fim de semana —,
+--      vai para a SEGUNDA: prazo não nasce vencido;
 --   4. prazo travado (fatal, com teto ou relógio) só vai para a segunda se ela
 --      couber no teto; senão fica na sexta, mesmo já passada.
 --
@@ -51,11 +51,14 @@ begin
   v_sexta := private.recua_fim_de_semana(v_dia);
   if v_sexta = v_dia then return p_prazo; end if;
 
+  -- Regra VIGENTE (a da migration_prazo_contagem_geral, que veio depois): a
+  -- sexta só vale se for um dia DEPOIS de hoje. Este arquivo comparava o
+  -- instante, e reexecutá-lo desfazia a correção em silêncio.
   v_r := (v_sexta + v_local::time) at time zone 'America/Sao_Paulo';
-  if coalesce(p_nunca_adia, false) or v_r >= p_agora then
+  if coalesce(p_nunca_adia, false)
+     or v_sexta > (p_agora at time zone 'America/Sao_Paulo')::date then
     return v_r;
   end if;
-  -- a sexta já passou: segunda (sexta + 3)
   return ((v_sexta + 3) + v_local::time) at time zone 'America/Sao_Paulo';
 end;
 $$;

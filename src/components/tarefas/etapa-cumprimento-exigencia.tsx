@@ -14,6 +14,7 @@
 // Mesmo pattern visual do EtapasAcompanhamento (30/60/120) — só que com
 // 1 etapa só.
 
+import { prazoEmDiasNesteHorario } from "@/lib/tarefas/prazo-em-dias";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Loader2 } from "lucide-react";
@@ -138,9 +139,7 @@ export function EtapaCumprimentoExigencia({
       // EtapasAcompanhamento. due_at inicial = +30d (próxima etapa: ouvidoria).
       let tarefaAcompId: string | null = null;
       if (tarefa.caso_id) {
-        const dueAt = new Date(
-          agora.getTime() + DIAS_PRIMEIRA_ETAPA_ACOMPANHAMENTO * 86400_000,
-        ).toISOString();
+        const dueAt = prazoEmDiasNesteHorario(DIAS_PRIMEIRA_ETAPA_ACOMPANHAMENTO);
         // Perícia só em benefício por incapacidade (Naira, 2026-09-01).
         // Pelo túnel. A exceção antiga dizia "dados do caso para o TEXTO da
         // etapa" — mas não é texto: `temPericia` decide se o acompanhamento

@@ -34,7 +34,8 @@ import { supabase } from "@/lib/supabase";
 import type { TarefaComJoins } from "@/lib/tarefas/types";
 import { useDestaque } from "@/lib/destaque/destaque-context";
 import { beneficioTemPericia } from "@/lib/tarefas/helpers";
-import { dataBR, instanteBR, partesBR } from "@/lib/fuso";
+import { dataBR } from "@/lib/fuso";
+import { prazoEmDias } from "@/lib/tarefas/prazo-em-dias";
 import { lerUm } from "@/lib/leitura";
 
 const EMAIL_BIA = "advocacia.beatrizsan@outlook.com";
@@ -125,15 +126,9 @@ interface Props {
   stopPropagation?: boolean;
 }
 
-/**
- * Dias corridos a partir de hoje, às 18h (fim do expediente) no calendário de
- * Brasília — o relógio da máquina não decide prazo de escritório.
- */
+/** Prazo interno em dias: a conta do escritório (src/lib/tarefas/prazo-em-dias.ts). */
 function venceEm(dias: number): string {
-  const p = partesBR(new Date());
-  return new Date(
-    instanteBR(p.ano, p.mes, p.dia, 18, 0).getTime() + dias * 86400_000,
-  ).toISOString();
+  return prazoEmDias(dias, 18, 0);
 }
 
 export function MontagemInicial({

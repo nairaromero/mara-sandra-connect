@@ -98,3 +98,47 @@ test("prazo do parceiro num pedido de documento também sai do fim de semana", a
   if (error) throw error;
   expect(diaDoInstanteBR(data.prazo_at)).toBe(diaDoInstanteBR(sexta.toISOString()));
 });
+
+/** O sábado mais recente que já passou, 09:00 de Brasília, e a segunda depois dele. */
+function fimDeSemanaPassado() {
+  const d = new Date(Date.now() - 2 * 86400_000);
+  d.setUTCHours(12, 0, 0, 0);
+  while (d.getUTCDay() !== 6) d.setUTCDate(d.getUTCDate() - 1);
+  return {
+    sabado: new Date(d),
+    sexta: new Date(d.getTime() - 86400_000),
+    segunda: new Date(d.getTime() + 2 * 86400_000),
+  };
+}
+
+test("prazo nascido num fim de semana cuja sexta já passou vai para a segunda", async () => {
+  const { sabado, segunda } = fimDeSemanaPassado();
+  const t = await criar("sábado que já passou", { due_at: sabado.toISOString() });
+  expect(new Date(t.due_at).toISOString()).toBe(segunda.toISOString());
+});
+
+test("prazo travado sem teto conhecido nunca é adiado: fica na sexta", async () => {
+  const { sabado, sexta } = fimDeSemanaPassado();
+  const t = await criar("fatal sem teto", {
+    due_at: sabado.toISOString(),
+    metadata: { prazo_fatal: true },
+  });
+  expect(new Date(t.due_at).toISOString()).toBe(sexta.toISOString());
+});
+
+test("editar outro campo de uma tarefa antiga com prazo no fim de semana não mexe na data", async () => {
+  // Tarefa de antes da regra: o prazo está num sábado. Só o banco sabe criar
+  // esse estado (com os gatilhos desligados), então simulamos pondo o prazo e
+  // depois editando OUTRO campo — a data não pode mudar de novo.
+  const { sabado, sexta } = fimDeSemanaFuturo();
+  const t = await criar("antiga", { due_at: sabado.toISOString() });
+  expect(new Date(t.due_at).toISOString()).toBe(sexta.toISOString());
+  const { data, error } = await admin
+    .from("tarefas")
+    .update({ titulo: `[E2E] antiga com título corrigido ${Date.now()}`, due_at: t.due_at })
+    .eq("id", t.id)
+    .select("due_at")
+    .single();
+  if (error) throw error;
+  expect(new Date(data.due_at).toISOString()).toBe(sexta.toISOString());
+});

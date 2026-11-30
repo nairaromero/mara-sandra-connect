@@ -1,3 +1,4 @@
+import { prazoEmDias } from "@/lib/tarefas/prazo-em-dias";
 import { createFileRoute } from "@tanstack/react-router";
 import { Selecao } from "@/components/ui/selecao";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -310,9 +311,6 @@ function ComercialPage() {
     // Automação: chegar em "agendar" cria a tarefa de agendamento pro usuário.
     if (etapa === "agendar" && usuario?.id) {
       try {
-        const amanha = new Date();
-        amanha.setDate(amanha.getDate() + 1);
-        amanha.setHours(12, 0, 0, 0);
         await criarTarefa({
           caso_id: null,
           responsavel_id: usuario.id,
@@ -320,7 +318,7 @@ function ComercialPage() {
           prioridade: 2,
           titulo: `Agendar consulta com ${lead.nome}`,
           descricao: `Lead do comercial (${resumoLead(lead)}). WhatsApp: ${lead.whatsapp}.`,
-          due_at: amanha.toISOString(),
+          due_at: prazoEmDias(1, 12, 0),
           metadata: { lead_id: lead.id },
         });
         toast.success("Tarefa de agendamento criada.");
@@ -1052,9 +1050,6 @@ function EnviarAnaliseDialog({
     }
     setSalvando(true);
     try {
-      const prazo = new Date();
-      prazo.setDate(prazo.getDate() + 2);
-      prazo.setHours(18, 0, 0, 0);
       const tarefa = await criarTarefa({
         caso_id: null,
         responsavel_id: responsavel,
@@ -1062,7 +1057,7 @@ function EnviarAnaliseDialog({
         prioridade: 2,
         titulo: `Analisar lead do comercial — ${lead.nome}`,
         descricao: `${resumoLead(lead)}. WhatsApp: ${lead.whatsapp}. Ao concluir esta tarefa, o lead volta pro comercial decidir a continuidade.`,
-        due_at: prazo.toISOString(),
+        due_at: prazoEmDias(2, 18, 0),
         metadata: { lead_id: lead.id },
       });
 

@@ -7,8 +7,9 @@
 //  2. depois de remarcar, "Compareceu" não tirou a perícia dos ativos — a
 //     tarefa guardava a data ANTIGA, e com outra perícia aberta no mesmo
 //     processo o sistema não sabia qual encerrar.
-// As tarefas aqui são do jeito ANTIGO (sem `evento_id` nem o offset gravado):
-// é o caso das que já existem em produção.
+// As tarefas são ligadas à perícia (`evento_id`) e guardam o offset — é como
+// nascem desde o PR #560, e como a migration_pericia_vinculo_evento deixou as
+// abertas antigas. É o BANCO que acha as tarefas e calcula o prazo novo.
 
 import { test, expect } from "@playwright/test";
 import { STORAGE_INTERNO } from "../auth.setup";
@@ -97,19 +98,20 @@ test.beforeAll(async () => {
     aplicado_manualmente: true,
     ancora_prazo: "agenda",
     pericia_em: original.toISOString(),
+    evento_id: eventoId,
   };
   const t = await admin.from("tarefas").insert([
     {
       ...base,
       titulo: tituloConfirmar,
       due_at: new Date(original.getTime() + 1 * DIA).toISOString(),
-      metadata: { ...comum, template_item_index: 1, confirmar_comparecimento: true },
+      metadata: { ...comum, ancora_offset_dias: 1, confirmar_comparecimento: true },
     },
     {
       ...base,
       titulo: tituloConferir,
       due_at: new Date(original.getTime() + 12 * DIA).toISOString(),
-      metadata: { ...comum, template_item_index: 2, acompanhamento_pericia: true },
+      metadata: { ...comum, ancora_offset_dias: 10, acompanhamento_pericia: true },
     },
   ]);
   if (t.error) throw new Error(`seed tarefas: ${t.error.message}`);
@@ -174,6 +176,11 @@ test("remarcar a perícia leva as tarefas junto; depois, 'Compareceu' encerra a 
   // 2. "Compareceu": sai a perícia remarcada; a outra do mesmo processo fica.
   const card = page.locator("div.group").filter({ hasText: tituloConfirmar }).first();
   await card.getByRole("button", { name: "Compareceu", exact: true }).click();
+  // A perícia remarcada ainda não aconteceu: pede a justificativa.
+  const dlg = page.getByRole("dialog").filter({ hasText: "A perícia ainda não aconteceu" });
+  await dlg.getByRole("button", { name: "Sim, registrar" }).click();
+  await dlg.getByLabel(/Por que registrar antes da data/).fill("Teste: perícia antecipada");
+  await dlg.getByRole("button", { name: "Registrar", exact: true }).click();
   await expect(page.getByText(/Comparecimento registrado/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(tituloEvento, { exact: true })).toHaveCount(0);
 

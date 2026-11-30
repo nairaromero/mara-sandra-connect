@@ -61,4 +61,8 @@ test("o processo escolhido decide quais templates aparecem", async ({ page }) =>
   await page.getByRole("option", { name: new RegExp(jud) }).click();
   await expect(page.getByText(/"Perícia INSS" não cabe em processo judicial/)).toBeVisible();
   await expect(template).toBeVisible();
+  // Saiu o template E o que ele tinha preenchido: não sobra "Perícia INSS" no
+  // título para alguém salvar no processo judicial.
+  await expect(page.locator("#t-titulo")).toHaveValue("");
+  expect(await page.getByRole("dialog").innerHTML()).not.toContain("Perícia INSS -");
 });

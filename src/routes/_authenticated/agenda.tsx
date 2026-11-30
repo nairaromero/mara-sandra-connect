@@ -25,7 +25,8 @@ import { cn } from "@/lib/utils";
 import { AgendaSheet } from "@/components/agenda/agenda-sheet";
 import { AgendaMes } from "@/components/agenda/agenda-mes";
 import { excluirEvento, listarAgenda } from "@/lib/agenda/queries";
-import { type AgendaEventoComJoins, tipoBadge } from "@/lib/agenda/types";
+import { type AgendaEventoComJoins, type AgendaTipo, tipoBadge } from "@/lib/agenda/types";
+import { JustificarDialog } from "@/components/justificar-dialog";
 import { TarefaSheet, type TarefaSheetModo } from "@/components/tarefas/tarefa-sheet";
 import { ehPericiaEmSi } from "@/lib/tarefas/helpers";
 import { listarTarefas } from "@/lib/tarefas/queries";
@@ -218,19 +219,44 @@ function AgendaPage() {
   // Lixeira dos cards do painel do dia (pedido da Naira: não dava pra excluir
   // dali, só abrindo o evento). Confirmação antes; tarefa-pseudo-evento fica
   // de fora — se exclui pela tarefa.
+  const [aExcluir, setAExcluir] = useState<{ id: string; tipo: AgendaTipo; nome: string } | null>(
+    null,
+  );
+  const [excluindoDoPainel, setExcluindoDoPainel] = useState(false);
+
   async function excluirDoPainel(id: string) {
     const e = eventos.find((x) => x.id === id);
     const nome = e?.caso?.cliente?.nome ?? e?.titulo ?? "este agendamento";
+    if (!e) return;
+    // Perícia e audiência só saem com motivo (o banco recusa sem): abre a caixa.
+    if (e.tipo === "pericia" || e.tipo === "audiencia") {
+      setAExcluir({ id: e.id, tipo: e.tipo, nome });
+      return;
+    }
     if (!window.confirm(`Excluir o agendamento de ${nome}? Não dá pra desfazer.`)) {
       return;
     }
+    await excluirDeVez({ id: e.id, tipo: e.tipo });
+  }
+
+  async function excluirDeVez(alvo: { id: string; tipo: AgendaTipo }, motivo?: string) {
+    setExcluindoDoPainel(true);
     try {
-      await excluirEvento(id);
-      toast.success("Agendamento excluído.");
+      const junto = await excluirEvento(alvo, motivo);
+      setAExcluir(null);
+      toast.success(
+        junto === 0
+          ? "Agendamento excluído."
+          : `Agendamento excluído. ${junto} tarefa${junto === 1 ? " dele foi excluída" : "s dele foram excluídas"} junto.`,
+      );
       carregar();
     } catch (err) {
       console.error(err);
-      toast.error("Falha ao excluir o agendamento.");
+      toast.error("Falha ao excluir o agendamento.", {
+        description: (err as { message?: string }).message ?? "",
+      });
+    } finally {
+      setExcluindoDoPainel(false);
     }
   }
 
@@ -436,6 +462,18 @@ function AgendaPage() {
         )}
 
         <AgendaSheet modo={sheetModo} onClose={() => setSheetModo(null)} onSaved={carregar} />
+        <JustificarDialog
+          aberto={aExcluir !== null}
+          titulo={`Excluir ${aExcluir?.tipo === "audiencia" ? "audiência" : "perícia"} de ${aExcluir?.nome ?? ""}`}
+          rotulo="Motivo da exclusão"
+          ajuda="O motivo fica nos andamentos do caso. As tarefas abertas ligadas a este compromisso são excluídas junto, com o mesmo motivo."
+          placeholder="Ex.: agendada em duplicidade; perícia cancelada pelo INSS"
+          rotuloConfirmar="Excluir"
+          destrutivo
+          confirmando={excluindoDoPainel}
+          onFechar={() => setAExcluir(null)}
+          onConfirmar={(motivo) => aExcluir && void excluirDeVez(aExcluir, motivo)}
+        />
 
         {/* Sheet de tarefa: abre quando o item da agenda veio de uma tarefa
           de perícia (editar prazo/responsável/status reflete aqui). */}

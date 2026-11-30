@@ -10,6 +10,7 @@
 // o seletor; `versao` muda a cada arquivo que NÃO ficou (recusado, ilegível,
 // removido), o que zera o seletor nativo.
 
+import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -26,15 +27,32 @@ interface Props {
 }
 
 export function CampoComprovante({ id, arquivo, lendo, versao, onEscolher, onRemover }: Props) {
+  // Removeu (ou o arquivo não ficou): o foco volta para o seletor, em vez de se
+  // perder com o botão que saiu da tela.
+  const seletor = useRef<HTMLInputElement>(null);
+  const jaMontou = useRef(false);
+  useEffect(() => {
+    if (!jaMontou.current) {
+      jaMontou.current = true;
+      return;
+    }
+    if (!arquivo) seletor.current?.focus();
+  }, [arquivo, versao]);
+
   if (arquivo) {
     return (
+      // Mantém o `id` do campo: o rótulo do formulário continua apontando para
+      // alguma coisa quando o seletor dá lugar ao arquivo anexado.
       <div
+        id={id}
+        role="group"
+        aria-label={`Comprovante anexado: ${arquivo.name}`}
         className="flex items-center gap-2 rounded-md border bg-background px-2.5 py-1.5 text-sm"
         data-comprovante-anexado
       >
         <span className="min-w-0 flex-1 truncate">{arquivo.name}</span>
         <span className="shrink-0 text-xs text-muted-foreground">
-          {(arquivo.size / 1024).toFixed(0)} KB
+          {Math.max(1, Math.round(arquivo.size / 1024))} KB
         </span>
         <Button
           type="button"
@@ -53,6 +71,7 @@ export function CampoComprovante({ id, arquivo, lendo, versao, onEscolher, onRem
   }
   return (
     <Input
+      ref={seletor}
       key={versao}
       id={id}
       type="file"

@@ -56,6 +56,7 @@ test.afterAll(limpezaLocal(async () => {
   if (!clienteId) return;
   await admin.from("tarefas").delete().eq("caso_id", casoId);
   await admin.from("tarefas_excluidas").delete().eq("caso_id", casoId);
+  await admin.from("andamentos").delete().eq("caso_id", casoId);
   await admin.from("agenda_eventos").delete().eq("caso_id", casoId);
   await admin.from("processos_judiciais").delete().eq("caso_id", casoId);
   await admin.from("casos").delete().eq("id", casoId);
@@ -103,6 +104,7 @@ async function tarefa(responsavel: string, periciaEm: string, extra: Record<stri
   return data.id as string;
 }
 
+const ontem = () => new Date(Date.now() - DIA);
 const quarta = (min: number) => {
   const d = new Date(Date.now() + min * DIA);
   d.setUTCHours(17, 0, 0, 0);
@@ -122,96 +124,164 @@ test("o update direto do assistente na perícia de outra pessoa não altera nada
   expect(upd.data).toHaveLength(0);
 });
 
-test("responder o comparecimento da SUA tarefa encerra a perícia, mesmo no nome de outra pessoa", async () => {
-  const ev = await pericia(outra, quarta(14));
-  const minha = await tarefa(assistente, ev.start_at, { confirmar_comparecimento: true });
+test("responder o comparecimento da SUA tarefa encerra a perícia a que ela está ligada, mesmo no nome de outra pessoa", async () => {
+  const ev = await pericia(outra, ontem());
+  const minha = await tarefa(assistente, ev.start_at, { confirmar_comparecimento: true, evento_id: ev.id });
   const sb = await clienteComo(contaDoCanario("assistente"), ESC);
 
-  const r = await sb.rpc("concluir_pericia_da_tarefa", { p_tarefa_id: minha, p_evento_id: ev.id });
+  const r = await sb.rpc("concluir_pericia_da_tarefa", { p_tarefa_id: minha });
   expect(r.error).toBeNull();
-  expect(r.data).toBe(true);
+  expect(r.data).toBe("concluida");
   const { data } = await admin.from("agenda_eventos").select("concluido_em, concluido_por").eq("id", ev.id).single();
   expect(data!.concluido_em).toBeTruthy();
   expect(data!.concluido_por).toBe(assistente);
 });
 
-test("mas não pela tarefa de outra pessoa, nem a perícia de outro processo", async () => {
-  const ev = await pericia(outra, quarta(21));
-  const deOutra = await tarefa(outra, ev.start_at, { confirmar_comparecimento: true });
+test("só a tarefa de comparecimento, só a perícia ligada — nunca 'a única aberta'", async () => {
+  const ev = await pericia(outra, ontem());
   const sb = await clienteComo(contaDoCanario("assistente"), ESC);
 
-  const semPermissao = await sb.rpc("concluir_pericia_da_tarefa", { p_tarefa_id: deOutra, p_evento_id: ev.id });
-  expect(semPermissao.error?.code).toBe("42501");
+  // Tarefa de outra pessoa: sem permissão.
+  const deOutra = await tarefa(outra, ev.start_at, { confirmar_comparecimento: true, evento_id: ev.id });
+  expect((await sb.rpc("concluir_pericia_da_tarefa", { p_tarefa_id: deOutra })).error?.code).toBe("42501");
 
-  // Perícia sem processo (não é a desta tarefa): recusada, mesmo com a tarefa sendo dele.
-  const solta = await admin
+  // Tarefa dele que NÃO é a de comparecimento: não serve de chave.
+  const qualquer = await tarefa(assistente, ev.start_at, { evento_id: ev.id });
+  expect((await sb.rpc("concluir_pericia_da_tarefa", { p_tarefa_id: qualquer })).error?.code).toBe("P0001");
+
+  // Tarefa de comparecimento SEM vínculo: há uma única perícia aberta no
+  // processo, e mesmo assim ela não é encerrada (era o defeito da revisão).
+  const semVinculo = await tarefa(assistente, ev.start_at, { confirmar_comparecimento: true });
+  const r = await sb.rpc("concluir_pericia_da_tarefa", { p_tarefa_id: semVinculo });
+  expect(r.error).toBeNull();
+  expect(r.data).toBe("sem_pericia");
+
+  const { data } = await admin.from("agenda_eventos").select("concluido_em").eq("id", ev.id).single();
+  expect(data!.concluido_em).toBeNull();
+});
+
+test("perícia que ainda não aconteceu só encerra com justificativa", async () => {
+  const ev = await pericia(outra, quarta(14));
+  const minha = await tarefa(assistente, ev.start_at, { confirmar_comparecimento: true, evento_id: ev.id });
+  const sb = await clienteComo(contaDoCanario("assistente"), ESC);
+
+  const sem = await sb.rpc("concluir_pericia_da_tarefa", { p_tarefa_id: minha });
+  expect(sem.error?.code).toBe("MSC05");
+  const vazia = await sb.rpc("concluir_pericia_da_tarefa", { p_tarefa_id: minha, p_justificativa: "   " });
+  expect(vazia.error?.code).toBe("MSC05");
+
+  const com = await sb.rpc("concluir_pericia_da_tarefa", {
+    p_tarefa_id: minha,
+    p_justificativa: "Perícia antecipada pelo juízo",
+  });
+  expect(com.error).toBeNull();
+  expect(com.data).toBe("concluida");
+  const { data } = await admin.from("agenda_eventos").select("concluido_em, metadata").eq("id", ev.id).single();
+  expect(data!.concluido_em).toBeTruthy();
+  expect(data!.metadata.encerrada_antes_da_data.justificativa).toBe("Perícia antecipada pelo juízo");
+});
+
+test("remarcar a SUA perícia leva junto as tarefas ligadas, com o prazo calculado pelo banco", async () => {
+  const antes = quarta(35);
+  const minhaPericia = await pericia(assistente, antes);
+  const deOutra = await tarefa(outra, minhaPericia.start_at, {
+    evento_id: minhaPericia.id,
+    ancora_offset_dias: 1,
+  });
+  // Tarefa do mesmo caso que NÃO é desta perícia: não pode ser tocada.
+  const alheia = await tarefa(outra, minhaPericia.start_at, { ancora_offset_dias: 1 });
+  const depois = new Date(antes.getTime() + 7 * DIA);
+  await admin
+    .from("agenda_eventos")
+    .update({ start_at: depois.toISOString(), end_at: new Date(depois.getTime() + 3600_000).toISOString() })
+    .eq("id", minhaPericia.id);
+
+  const sb = await clienteComo(contaDoCanario("assistente"), ESC);
+  const r = await sb.rpc("reancorar_tarefas_do_evento", { p_evento_id: minhaPericia.id });
+  expect(r.error).toBeNull();
+  expect(r.data).toBe(1);
+
+  const { data: t } = await admin.from("tarefas").select("due_at, metadata, responsavel_id").eq("id", deOutra).single();
+  // quarta + 1 dia = quinta, no mesmo horário: quem calculou foi o banco.
+  expect(new Date(t!.due_at).toISOString()).toBe(new Date(depois.getTime() + DIA).toISOString());
+  expect(new Date(t!.metadata.pericia_em).toISOString()).toBe(depois.toISOString());
+  expect(t!.responsavel_id).toBe(outra); // só o prazo e a data da perícia mudam
+
+  const { data: a } = await admin.from("tarefas").select("metadata").eq("id", alheia).single();
+  expect(new Date(a!.metadata.pericia_em).toISOString()).toBe(antes.toISOString());
+});
+
+test("a perícia de outra pessoa o assistente não remarca nem exclui; compromisso comum não reancora nada", async () => {
+  const sb = await clienteComo(contaDoCanario("assistente"), ESC);
+  const alheia = await pericia(outra, quarta(42));
+  expect((await sb.rpc("reancorar_tarefas_do_evento", { p_evento_id: alheia.id })).error?.code).toBe("42501");
+  expect(
+    (await sb.rpc("excluir_evento_com_motivo", { p_evento_id: alheia.id, p_motivo: "teste" })).error?.code,
+  ).toBe("42501");
+
+  // Compromisso dele que não é perícia nem audiência: nada a reancorar.
+  const meu = await admin
     .from("agenda_eventos")
     .insert({
       caso_id: casoId,
       escritorio_id: ESC,
-      responsavel_id: outra,
+      responsavel_id: assistente,
       tipo: "atendimento",
       titulo: `[E2E] Atendimento ${Date.now()}`,
       start_at: quarta(28).toISOString(),
       end_at: new Date(quarta(28).getTime() + 3600_000).toISOString(),
     })
-    .select("id")
+    .select("id, start_at")
     .single();
-  if (solta.error) throw new Error(solta.error.message);
-  const minha = await tarefa(assistente, ev.start_at);
-  const outroEvento = await sb.rpc("concluir_pericia_da_tarefa", { p_tarefa_id: minha, p_evento_id: solta.data.id });
-  expect(outroEvento.error?.code).toBe("P0001");
-
-  const { data } = await admin.from("agenda_eventos").select("concluido_em").in("id", [ev.id, solta.data.id]);
-  expect(data!.every((e) => e.concluido_em === null)).toBe(true);
+  if (meu.error) throw new Error(meu.error.message);
+  await tarefa(outra, meu.data.start_at, { evento_id: meu.data.id, ancora_offset_dias: 1 });
+  const r = await sb.rpc("reancorar_tarefas_do_evento", { p_evento_id: meu.data.id });
+  expect(r.error).toBeNull();
+  expect(r.data).toBe(0);
 });
 
-test("remarcar a SUA perícia leva junto a tarefa de outra pessoa; a perícia de outra pessoa, não", async () => {
-  const minhaPericia = await pericia(assistente, quarta(35));
-  const deOutra = await tarefa(outra, minhaPericia.start_at);
+test("excluir perícia exige motivo — e o DELETE direto de quem está logado é recusado", async () => {
+  const ev = await pericia(assistente, quarta(49));
+  const ligada = await tarefa(outra, ev.start_at, { confirmar_comparecimento: true, evento_id: ev.id });
   const sb = await clienteComo(contaDoCanario("assistente"), ESC);
-  const novoPrazo = new Date(Date.now() + 50 * DIA);
-  novoPrazo.setUTCHours(17, 0, 0, 0);
-  while (novoPrazo.getUTCDay() !== 4) novoPrazo.setUTCDate(novoPrazo.getUTCDate() + 1);
 
-  const r = await sb.rpc("reancorar_tarefa_do_evento", {
-    p_evento_id: minhaPericia.id,
-    p_tarefa_id: deOutra,
-    p_due_at: novoPrazo.toISOString(),
+  // DELETE direto: o banco recusa (a tela não tem esse caminho, mas a API tem).
+  const direto = await sb.from("agenda_eventos").delete().eq("id", ev.id);
+  expect(direto.error?.code).toBe("MSC06");
+  // Sem motivo: recusa.
+  expect(
+    (await sb.rpc("excluir_evento_com_motivo", { p_evento_id: ev.id, p_motivo: "  " })).error?.code,
+  ).toBe("P0001");
+
+  const r = await sb.rpc("excluir_evento_com_motivo", {
+    p_evento_id: ev.id,
+    p_motivo: "Agendada em duplicidade",
   });
   expect(r.error).toBeNull();
-  const { data: t } = await admin.from("tarefas").select("due_at, metadata, responsavel_id").eq("id", deOutra).single();
-  expect(new Date(t!.due_at).toISOString()).toBe(novoPrazo.toISOString());
-  expect(t!.metadata.evento_id).toBe(minhaPericia.id);
-  expect(new Date(t!.metadata.pericia_em).toISOString()).toBe(new Date(minhaPericia.start_at).toISOString());
-  expect(t!.responsavel_id).toBe(outra); // só o prazo e a âncora mudam
+  expect(r.data).toBe(1); // a tarefa ligada foi junto
 
-  // Perícia no nome de outra pessoa: o assistente não remarca por ela.
-  const alheia = await pericia(outra, quarta(42));
-  const tarefaDaAlheia = await tarefa(outra, alheia.start_at);
-  const negado = await sb.rpc("reancorar_tarefa_do_evento", {
-    p_evento_id: alheia.id,
-    p_tarefa_id: tarefaDaAlheia,
-    p_due_at: novoPrazo.toISOString(),
-  });
-  expect(negado.error?.code).toBe("42501");
-
-  // Tarefa que acompanha OUTRO compromisso: recusada.
-  const presaAOutro = await tarefa(outra, alheia.start_at, { evento_id: alheia.id });
-  const errada = await sb.rpc("reancorar_tarefa_do_evento", {
-    p_evento_id: minhaPericia.id,
-    p_tarefa_id: presaAOutro,
-    p_due_at: null,
-  });
-  expect(errada.error?.code).toBe("P0001");
+  expect((await admin.from("agenda_eventos").select("id").eq("id", ev.id)).data).toHaveLength(0);
+  expect((await admin.from("tarefas").select("id").eq("id", ligada)).data).toHaveLength(0);
+  const { data: log } = await admin.from("tarefas_excluidas").select("motivo").eq("tarefa_id", ligada).single();
+  expect(log!.motivo).toContain("Agendada em duplicidade");
+  const { data: and } = await admin
+    .from("andamentos")
+    .select("titulo, descricao, visivel_parceiro")
+    .eq("caso_id", casoId)
+    .eq("metadata->>evento_id", ev.id)
+    .single();
+  expect(and!.titulo).toMatch(/^Perícia excluída da agenda/);
+  expect(and!.descricao).toContain("Motivo: Agendada em duplicidade");
+  expect(and!.visivel_parceiro).toBe(false);
 });
 
-test("parceiro não chama nenhuma das duas", async () => {
-  const ev = await pericia(outra, quarta(49));
-  const t = await tarefa(outra, ev.start_at);
+test("parceiro não chama nenhuma das três", async () => {
+  const ev = await pericia(outra, quarta(56));
+  const t = await tarefa(outra, ev.start_at, { confirmar_comparecimento: true, evento_id: ev.id });
   const sb = await clienteComo(contaDoCanario("parceiro"), ESC);
-  const a = await sb.rpc("concluir_pericia_da_tarefa", { p_tarefa_id: t, p_evento_id: ev.id });
-  const b = await sb.rpc("reancorar_tarefa_do_evento", { p_evento_id: ev.id, p_tarefa_id: t, p_due_at: null });
-  expect(a.error).not.toBeNull();
-  expect(b.error).not.toBeNull();
+  expect((await sb.rpc("concluir_pericia_da_tarefa", { p_tarefa_id: t })).error).not.toBeNull();
+  expect((await sb.rpc("reancorar_tarefas_do_evento", { p_evento_id: ev.id })).error).not.toBeNull();
+  expect(
+    (await sb.rpc("excluir_evento_com_motivo", { p_evento_id: ev.id, p_motivo: "x" })).error,
+  ).not.toBeNull();
 });

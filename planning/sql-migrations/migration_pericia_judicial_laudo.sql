@@ -33,12 +33,12 @@ language sql
 immutable
 set search_path = pg_catalog
 as $$
-  select case
-    when coalesce(p_metadata->>'pericia_judicial', '') = 'true' then true
-    when p_metadata->>'template_aplicado' = 'pericia_judicial'   then true
-    when p_metadata->>'template_aplicado' = 'pericia_parceiro'   then false
-    else p_processo_judicial_id is not null
-  end
+  -- Regra VIGENTE (a da migration_pericia_judicial_vale_processo, que veio
+  -- depois): vale o processo. Este arquivo trazia a regra antiga — o template
+  -- do INSS vencia o vínculo —, e reexecutá-lo desfazia a nova em silêncio.
+  select p_processo_judicial_id is not null
+      or coalesce(p_metadata->>'pericia_judicial', '') = 'true'
+      or coalesce(p_metadata->>'template_aplicado' = 'pericia_judicial', false)
 $$;
 
 comment on function private.eh_pericia_judicial(jsonb, uuid) is

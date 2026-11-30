@@ -113,33 +113,6 @@ export function venceNoDia(dia: string): string {
 }
 
 
-/**
- * Prazo não cai em sábado nem domingo (Naira, 27/11/2026). Espelho de
- * `private.prazo_fora_do_fim_de_semana`, que é quem garante na gravação — este
- * aqui só deixa o formulário avisar a pessoa antes de salvar.
- *  - sábado/domingo recuam para a sexta, mesmo horário;
- *  - se essa sexta já passou (o prazo nasceu no fim de semana, ou na sexta
- *    depois do horário), vai para a segunda;
- *  - prazo travado (`nuncaAdia`) é sempre sexta.
- */
-export function prazoForaDoFimDeSemana(prazoIso: string, agora: Date, nuncaAdia: boolean): string {
-  const dia = chaveDiaBR(prazoIso);
-  const sexta = recuaFimDeSemana(dia);
-  if (sexta === dia) return prazoIso;
-  const DIA = 86400_000; // Brasília não tem horário de verão: dia = 24h
-  const recuo = (Date.parse(`${dia}T00:00:00Z`) - Date.parse(`${sexta}T00:00:00Z`)) / DIA;
-  const naSexta = new Date(new Date(prazoIso).getTime() - recuo * DIA);
-  if (nuncaAdia || naSexta.getTime() >= agora.getTime()) return naSexta.toISOString();
-  return new Date(naSexta.getTime() + 3 * DIA).toISOString();
-}
-
-/** A mesma regra para prazo de DIA inteiro ("aaaa-mm-dd"), para os textos da tela. */
-export function diaForaDoFimDeSemana(dia: string, hoje: string): string {
-  const sexta = recuaFimDeSemana(dia);
-  if (sexta === dia || sexta >= hoje) return sexta;
-  return somarDias(sexta, 3);
-}
-
 /** Até onde a pessoa (não admin) pode levar a data sem pedir à Mara. */
 export function tetoSemPedido(r: RelogioPrazo): string {
   return r.liberado_ate && r.liberado_ate > r.planejado_em ? r.liberado_ate : r.planejado_em;
