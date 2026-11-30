@@ -13,6 +13,7 @@
 // varios casos. Conflitos so no nivel de CPF (cliente).
 // =============================================================================
 
+import { prazoEmDiasNesteHorario } from "@/lib/tarefas/prazo-em-dias";
 import { useEffect, useMemo, useState } from "react";
 import {
   Loader2,
@@ -370,7 +371,7 @@ export function ImportarClientesExcelDialog(
                     nomeCliente +
                     " importado por planilha, sem parceiro indicador. Revisar dados, " +
                     "documentos e definir próximos passos.",
-                  due_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+                  due_at: prazoEmDiasNesteHorario(1),
                   origem: "manual",
                   metadata: { origem_caso_id: casoId, etapa: "analise_inicial_interno" },
                 });

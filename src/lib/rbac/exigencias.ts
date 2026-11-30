@@ -136,7 +136,9 @@ export const RPC: Record<string, Exigencia> = {
   // pessoa — a permissão é conferida na linha de ORIGEM (a tarefa respondida;
   // o compromisso remarcado), com a regra de escopo da policy dela.
   concluir_pericia_da_tarefa: { permissao: "tarefas:gerenciar" },
-  reancorar_tarefa_do_evento: { permissao: "agenda:gerenciar" },
+  reancorar_tarefas_do_evento: { permissao: "agenda:gerenciar" },
+  // excluir perícia/audiência exige motivo; leva junto as tarefas ligadas
+  excluir_evento_com_motivo: { permissao: "agenda:gerenciar" },
   escritorio_definir_checklist: { permissao: "templates:gerenciar" },
   escritorio_definir_responsaveis: { permissao: "escritorio:configurar" },
   escritorio_definir_dados_legais: { permissao: "escritorio:configurar" },

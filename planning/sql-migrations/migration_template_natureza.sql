@@ -23,34 +23,38 @@
 --   concedido (53 adm / 9 jud) e requerimento_aberto (29 adm / 3 jud);
 --   guiche_oab, ausencia e os de revisão.
 --
--- Idempotente. A classificação só preenche onde está NULO: rodar de novo não
--- desfaz o que o escritório tiver mudado.
+-- Idempotente: a coluna e a classificação entram uma vez; rodar de novo não
+-- toca em nada que o escritório tenha mudado, inclusive o que liberou (nulo).
 
-alter table public.tarefa_templates
-  add column if not exists natureza text;
-
+-- A classificação roda UMA vez, quando a coluna é criada. Nulo é um valor
+-- válido ("cabe em qualquer processo"): se rodasse sempre que achasse nulo,
+-- reexecutar esta migration reclassificaria o template que o escritório
+-- liberou de propósito.
 do $$
 begin
-  if not exists (select 1 from pg_constraint where conname = 'tarefa_templates_natureza_chk') then
-    alter table public.tarefa_templates
-      add constraint tarefa_templates_natureza_chk
-      check (natureza is null or natureza in ('admin', 'judicial'));
+  if exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'tarefa_templates'
+                and column_name = 'natureza') then
+    return;
   end if;
+
+  alter table public.tarefa_templates add column natureza text;
+  alter table public.tarefa_templates
+    add constraint tarefa_templates_natureza_chk
+    check (natureza is null or natureza in ('admin', 'judicial'));
+
+  update public.tarefa_templates
+     set natureza = 'judicial'
+   where nome in ('pericia_judicial', 'exigencia_judicial', 'audiencia_judicial', 'laudo_pericia_judicial');
+
+  update public.tarefa_templates
+     set natureza = 'admin'
+   where nome in ('pericia_parceiro', 'exigencia', 'indeferido', 'em_analise',
+                  'montagem_requerimento_adm', 'protocolo_requerimento');
 end $$;
 
 comment on column public.tarefa_templates.natureza is
   'Em que processo o template cabe: admin (requerimento), judicial (acao) ou nulo (qualquer um). A tela esconde o template que nao cabe no processo escolhido.';
-
-update public.tarefa_templates
-   set natureza = 'judicial'
- where natureza is null
-   and nome in ('pericia_judicial', 'exigencia_judicial', 'audiencia_judicial', 'laudo_pericia_judicial');
-
-update public.tarefa_templates
-   set natureza = 'admin'
- where natureza is null
-   and nome in ('pericia_parceiro', 'exigencia', 'indeferido', 'em_analise',
-                'montagem_requerimento_adm', 'protocolo_requerimento');
 
 -- Escritório novo recebe o catálogo com a natureza. Partiu do
 -- pg_get_functiondef da PRODUÇÃO em 27/11/2026 (md5 60dff850…, igual em staging

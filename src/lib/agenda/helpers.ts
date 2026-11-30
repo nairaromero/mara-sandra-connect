@@ -4,6 +4,7 @@
 // "sexta às 09:00" tem que ser 09:00 no Brasil mesmo quando quem agenda está
 // na Europa. Ver src/lib/fuso.ts.
 
+import { prazoEmDiasNesteHorario } from "@/lib/tarefas/prazo-em-dias";
 import { comoLocalBR, deLocalBR } from "@/lib/fuso";
 
 /**
@@ -130,29 +131,9 @@ export function calcularDueAtRelativo(
     sexta.setDate(sexta.getDate() + (offsetDias ?? 0));
     return sexta.toISOString();
   }
-  // "hoje" — fallback: hoje + offset
+  // "hoje": prazo interno de `offset` dias, contado do próximo dia útil.
   if (typeof offsetDias !== "number") return null;
-  return new Date(Date.now() + offsetDias * 86400_000).toISOString();
-}
-
-/** Qual evento é o da perícia que a tarefa acompanha: o que a tarefa aponta
- *  (`evento_id`); senão o da mesma data; sem data que case, o único aberto.
- *  Com mais de um e nenhum na data, nenhum. */
-export function eventoDaPericia<E extends { id?: string; start_at: string }>(
-  abertas: E[],
-  periciaEm: string | null,
-  eventoId?: string | null,
-): E | null {
-  if (eventoId) {
-    const apontado = abertas.find((e) => e.id === eventoId);
-    if (apontado) return apontado;
-  }
-  if (periciaEm) {
-    const alvo = new Date(periciaEm).getTime();
-    const mesma = abertas.find((e) => new Date(e.start_at).getTime() === alvo);
-    if (mesma) return mesma;
-  }
-  return abertas.length === 1 ? abertas[0] : null;
+  return prazoEmDiasNesteHorario(offsetDias);
 }
 
 /** Evento que ainda está por acontecer: nem dado por realizado, nem já passado.
@@ -173,36 +154,16 @@ export interface AncoraDaTarefa {
   checagens?: unknown[];
 }
 
-/** A tarefa acompanha ESTE evento? Pelo `evento_id`; tarefa antiga (sem ele),
- *  pela data que guardou — a do evento ANTES de ser remarcado. */
-export function tarefaEhDoEvento(
-  meta: AncoraDaTarefa,
-  eventoId: string,
-  startAntes: string,
-): boolean {
-  if (meta.evento_id) return meta.evento_id === eventoId;
-  if (!meta.pericia_em) return false;
-  return new Date(meta.pericia_em).getTime() === new Date(startAntes).getTime();
-}
-
 /**
- * Prazo da tarefa depois que o compromisso foi remarcado: a MESMA conta da
- * criação (`calcularDueAtRelativo`), com a data nova. Devolve `undefined`
- * quando o prazo não deve mudar: tarefa que não é ancorada na agenda, sem
- * offset conhecido, sem prazo, ou conferência que já entrou no ciclo de
- * "ainda sem resultado" (o prazo dela passou a ser o da próxima conferência).
+ * A perícia desta tarefa ainda NÃO aconteceu? Pela data que a tarefa guarda
+ * (`pericia_em`, mantida em dia quando a perícia é remarcada). Sem data, não
+ * dá para dizer — e aí não se pergunta nada a ninguém.
+ * Quem registra comparecimento ou resultado de perícia futura justifica.
  */
-export function prazoAposRemarcar(
-  meta: AncoraDaTarefa,
-  dueAtual: string | null,
-  offsetDias: number | undefined,
-  startDepois: string,
-): string | undefined {
-  const ancora = meta.ancora_prazo;
-  if (ancora !== "agenda" && ancora !== "sexta_antes_agenda") return undefined;
-  if (!dueAtual || typeof offsetDias !== "number") return undefined;
-  if ((meta.checagens?.length ?? 0) > 0) return undefined;
-  return calcularDueAtRelativo(ancora, new Date(startDepois), offsetDias) ?? undefined;
+export function periciaAindaNaoAconteceu(meta: AncoraDaTarefa, agora: number): boolean {
+  if (!meta.pericia_em) return false;
+  const quando = new Date(meta.pericia_em).getTime();
+  return !Number.isNaN(quando) && quando > agora;
 }
 
 /**

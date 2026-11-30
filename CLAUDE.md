@@ -349,52 +349,65 @@ o sistema em produção. Quando chegar, vale o seguinte:
   parcial, desfavorável), o andamento fala em laudo e a corrente é `laudo_pericia_judicial`
   (analisar e manifestar) — nunca o Concedido, e sem os alertas de ouvidoria/mora dos 30/60/90
   dias. Publicação que manda manifestar sobre o laudo (`private.publicacao_fala_do_laudo`, o único
-  lugar que lê esse texto) AVISA a conferência aberta do processo e traz o prazo para hoje, mas não
-  conclui nem classifica: a publicação não diz o resultado do laudo. Uma análise por laudo — a
-  marca `analise_laudo_pericia` (`META_ANALISE_LAUDO`) é a mesma no template do botão e na tarefa
-  que a publicação abre; quem chega depois entra na que já existe. Régua: `e2e/unit/pericia-judicial.test.ts`; prova: `e2e/tests/pericia-judicial-laudo.spec.ts`.
+  lugar que lê esse texto; redação nova entra em `e2e/publicacoes-laudo.ts`): CADA publicação gera a
+  sua tarefa de prazo; com UMA conferência aberta no processo ela é avisada (prazo para hoje, sem
+  concluir nem classificar); com mais de uma, nenhuma é marcada e nasce "Analisar publicação do
+  laudo". O botão do laudo não abre outra análise quando a publicação daquele laudo
+  (`laudo_publicacao_andamento_id`) já abriu a dela. Na conferência, a natureza vale pelo processo já
+  resolvido: botão do INSS num processo judicial é recusado antes de qualquer escrita.
   Template × processo (27/11): `tarefa_templates.natureza` (`admin`, `judicial` ou nulo = qualquer)
   é a fonte de em qual processo o template cabe; `templateCabeNoProcesso` (`src/lib/tarefas/types.ts`)
   é a única regra, nos formulários de tarefa e de agenda — quem manda é o processo escolhido, e a
   tela não decide pelo nome do template. Template novo: preencher a `natureza` na migration.
-  Perícia se conclui pela tarefa dela (#332): responder o comparecimento dá o agendamento por
-  realizado (`concluirPericiaDaTarefa`, `src/lib/agenda/queries.ts`) e ele sai dos Ativos do caso
-  (`eventoAtivo`). Provas: `template-natureza-processo.spec.ts`, `pericia-compareceu-sai-da-agenda.spec.ts`.
+  Perícia se conclui pela tarefa dela (#332): responder o comparecimento encerra a perícia A QUE A
+  TAREFA ESTÁ LIGADA (`metadata.evento_id`) — nunca "a única aberta" — e ela sai dos Ativos do caso
+  (`eventoAtivo`); concluída por engano, reabre-se na agenda. Perícia que ainda não aconteceu só se
+  responde com justificativa (`<JustificarDialog>`, `periciaAindaNaoAconteceu`; o banco recusa sem
+  ela, `MSC05`), no comparecimento e no resultado/laudo. Confirmar depois de registrar o resultado
+  não recria a conferência (`conferenciaJaExiste`).
+  Provas: `template-natureza-processo.spec.ts`, `pericia-compareceu-sai-da-agenda.spec.ts`.
   Prazo não cai em fim de semana (27/11): quem garante é o banco, na gravação —
-  `private.prazo_fora_do_fim_de_semana`, pelo gatilho `zz_prazo_fora_do_fds` em `tarefas.due_at` e em `solicitacoes_documento.prazo_at`
-  (o `zz_` é de propósito: roda depois dos gatilhos que DEFINEM o prazo na criação). Sábado/domingo recuam para
-  a sexta no mesmo horário; se a sexta já passou (prazo nascido no fim de semana), vai para a segunda;
-  prazo travado (fatal, teto ou relógio) só vai para a segunda se ela couber no teto. Fora: tarefa `tipo = 'pericia'` (data de
-  compromisso), tarefa encerrada e a agenda. NÃO acrescentar conta de dia útil em ponto novo que grava
-  prazo — o gatilho já cobre; `prazoForaDoFimDeSemana` (`src/lib/tarefas/relogio.ts`) é só o espelho
-  para o formulário avisar. Sem calendário de feriados. Régua: `e2e/unit/prazo-fora-do-fim-de-semana.test.ts`.
-  Contagem de prazo (27/11, regra do escritório para judicial e administrativo): a publicação ou o
-  andamento do INSS chega num dia e o prazo começa a contar no PRÓXIMO DIA ÚTIL (veio na sexta, o
-  dia 1 é a segunda); o sistema trabalha com o fatal menos 1; terminou em sábado/domingo, volta para a
-  sexta. A conta mora em `supabase/functions/_shared/prazos.ts` (`@shared/prazos`: `baseDaContagem`,
-  `fatalEmDiasCorridos`, `recuaFimDeSemana`, `somarDias`) e o SQL repete em `private.base_da_contagem`
-  — usada pelo relógio do indeferimento, pelo fatal padrão da exigência do INSS (30 dias) e pelo teto
-  da Análise de Deferimento. Prazo judicial pela publicação segue em dias úteis (`fatalPorDiasUteis`).
-  Não somar dias a `hoje` à mão para prazo legal. Régua: `e2e/unit/prazos-contagem.test.ts`.
-  Tarefa ancorada num compromisso (27/11): a tarefa criada junto com a perícia guarda o evento
-  (`metadata.evento_id`), a data (`pericia_em`) e o offset (`ancora_offset_dias`). Remarcou o evento
-  pela agenda → `reancorarTarefasDoEvento` (`src/lib/agenda/queries.ts`) leva as tarefas abertas junto,
-  refazendo o prazo com a MESMA conta da criação (`calcularDueAtRelativo`); tarefa antiga, sem esses
-  campos, casa pela data anterior do evento e busca o offset no item do template. É o `evento_id` que
-  deixa o "Compareceu" encerrar a perícia certa quando há mais de uma no processo. Quem cria tarefa a
-  partir de evento grava os três campos. Prova: `e2e/tests/pericia-remarcada-tarefas.spec.ts`.
-  Consequência × escopo (27/11): update direto em linha que pode ser de OUTRA pessoa falha em
-  silêncio para quem tem alcance `atribuidos` (zero linhas, sem erro — a tela segue como se tivesse
-  feito). Consequência automática de uma ação permitida vai por função `SECURITY DEFINER` que confere
-  a permissão na linha de ORIGEM e limita o que alcança: `concluir_pericia_da_tarefa` (responder o
-  comparecimento encerra a perícia) e `reancorar_tarefa_do_evento` (remarcar leva as tarefas). Ao
-  escrever em tabela com escopo a partir de outra ação, não usar `.update()` direto.
+  `private.prazo_fora_do_fim_de_semana`, pelo gatilho `zz_prazo_fora_do_fds` em `tarefas.due_at` e em
+  `solicitacoes_documento.prazo_at` (o `zz_` é de propósito: roda depois dos gatilhos que DEFINEM o
+  prazo na criação). Sábado/domingo recuam para a sexta no mesmo horário; se a sexta é hoje ou já
+  passou, vai para a segunda (compara o DIA, não o instante); prazo travado só vai para a segunda se
+  ela couber no teto. Fora: tarefa `tipo = 'pericia'`, tarefa encerrada e a agenda. A tela NÃO refaz
+  essa conta: salva, compara o que voltou e avisa; e ao editar só manda `due_at` se a pessoa mexeu na
+  data (senão corrigir o título de tarefa atrasada mudava o prazo dela). Sem calendário de feriados.
+  Contagem de prazo (27 e 30/11, regra do escritório para judicial e administrativo): o prazo começa
+  a contar no PRÓXIMO DIA ÚTIL (veio na sexta, o dia 1 é a segunda) — para TODO prazo em dias a
+  partir de hoje, não só os legais. Prazo LEGAL (exigência do INSS, publicação judicial, recurso): o
+  sistema trabalha com o fatal menos 1. Prazo interno de template: o número é o do escritório, não se
+  tira nada. A conta mora em `supabase/functions/_shared/prazos.ts` (`@shared/prazos`:
+  `baseDaContagem`, `fatalEmDiasCorridos`, `diaDoPrazo`, `prazoLegalNoSistema`, `vesperaDoFatal`,
+  `recuaFimDeSemana`); na tela, o único jeito de calcular "daqui a N dias" é
+  `src/lib/tarefas/prazo-em-dias.ts` (`prazoEmDias`, `prazoEmDiasNesteHorario`) — nada de
+  `Date.now() + n * 86400_000`. O SQL repete em `private.base_da_contagem` (relógio do indeferimento,
+  exigência, teto do deferimento, "vence amanhã" das janelas, `aplicar_template`). As specs importam a
+  conta do módulo (`e2e/datas.ts`), não a reimplementam. Régua: `e2e/unit/prazos-contagem.test.ts`.
+  Tarefa ancorada num compromisso (27 e 30/11): a tarefa criada junto com a perícia guarda o evento
+  (`metadata.evento_id`), a data (`pericia_em`) e o offset (`ancora_offset_dias`). Quem cria tarefa a
+  partir de evento grava os três. Remarcou o evento pela agenda → `reancorar_tarefas_do_evento`
+  (banco): acha as tarefas abertas pelo vínculo e refaz o prazo com `private.prazo_ancorado`, espelho
+  de `calcularDueAtRelativo` (que segue calculando na CRIAÇÃO). Excluir perícia ou audiência exige
+  motivo (`excluir_evento_com_motivo`; DELETE direto de quem está logado é recusado, `MSC06`): registra
+  no caso e leva junto as tarefas ligadas. Provas: `pericia-remarcada-tarefas.spec.ts`,
+  `pericia-excluir-com-motivo.spec.ts`.
+  Consequência × escopo (27 e 30/11): update direto em linha que pode ser de OUTRA pessoa falha em
+  silêncio para quem tem alcance `atribuidos` (zero linhas, sem erro). Consequência automática de uma
+  ação permitida vai por função `SECURITY DEFINER` que confere a permissão na linha de ORIGEM e só
+  alcança o que está LIGADO a ela: `concluir_pericia_da_tarefa(tarefa, justificativa)`,
+  `reancorar_tarefas_do_evento(evento)`, `excluir_evento_com_motivo(evento, motivo)`. A função não
+  recebe da tela QUAL linha alterar nem o valor novo — acha pelo vínculo e calcula.
   Prova: `e2e/tests/pericia-consequencias-escopo.spec.ts` (conta de assistente).
-  Comprovante de agendamento (30/11): a leitura por IA devolve `eh_agendamento`, e quem decide se
-  ela VALE é `avaliarComprovante` (`_shared/comprovante-agendamento.ts`, `@shared/…`) — recusa o que
-  não é agendamento e o que veio sem data, hora nem local. A lib da tela (`src/lib/agenda/comprovante.ts`)
-  lança `NaoEAgendamento`; os formulários de tarefa e de agenda só mostram a mensagem, sem preencher
-  nem anexar. Régua: `e2e/unit/comprovante-agendamento.test.ts`.
+  Migration superada não se apaga nem se deixa com a versão velha: vira um arquivo "SUBSTITUÍDA por …"
+  (ou recebe a regra vigente), para reexecutá-la não desfazer a correção em silêncio.
+  Comprovante de agendamento (30/11): a function devolve a leitura já normalizada
+  (`normalizarLeitura`: `eh_agendamento` só é verdadeiro com o booleano `true`; documento que não é
+  agendamento sai sem campo nenhum) e quem decide se ela VALE é `avaliarComprovante` — os dois em
+  `_shared/comprovante-agendamento.ts` (`@shared/…`). Na dúvida, recusa. A lib da tela lança
+  `NaoEAgendamento`; os formulários mostram a mensagem, sem preencher nem anexar; `<CampoComprovante>`
+  é o campo, com "Remover". Régua: `e2e/unit/comprovante-agendamento.test.ts`.
 - **Quem muda ACESSO audita** (desde 2026-09-27, `migration_rbac_25`/`26`; desenho em
   planning/AUDITABILIDADE.md): papel, permissão, status do vínculo, titularidade e staff
   chamam `private.auditar` com o antes e o depois; apagar cliente, documento ou andamento

@@ -7,7 +7,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { lerLista } from "@/lib/leitura";
-import { instanteBR, partesBR } from "@/lib/fuso";
+import { prazoEmDias } from "@/lib/tarefas/prazo-em-dias";
 import { substituirPlaceholders } from "@/lib/tarefas/helpers";
 
 interface ItemTemplate {
@@ -28,12 +28,9 @@ export interface ResultadoAplicacao {
   primeiraTarefaId: string | null;
 }
 
-/** Due do item: hoje+offset (calendário de Brasília), 09:00. */
+/** Due do item: prazo interno de `offset` dias, 09:00 de Brasília. */
 function dueDoOffset(offsetDias: number): string {
-  const p = partesBR(new Date());
-  return new Date(
-    instanteBR(p.ano, p.mes, p.dia, 9, 0).getTime() + offsetDias * 86400_000,
-  ).toISOString();
+  return prazoEmDias(offsetDias);
 }
 
 export async function aplicarTemplateProgramatico(input: {

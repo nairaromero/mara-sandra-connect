@@ -1,3 +1,4 @@
+import { prazoEmDiasNesteHorario } from "@/lib/tarefas/prazo-em-dias";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -587,7 +588,7 @@ function NovoCasoPage() {
                 prioridade: 2,
                 titulo: "Cliente novo - Analisar",
                 descricao: `Caso ${values.nome.trim()} indicado por parceiro. Revisar dados, documentos e definir próximos passos.`,
-                due_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+                due_at: prazoEmDiasNesteHorario(1),
                 metadata: { origem_caso_id: casoId, etapa: "analise_inicial_parceiro" },
               });
             }
@@ -599,7 +600,7 @@ function NovoCasoPage() {
               prioridade: 2,
               titulo: "Cliente novo - Analisar",
               descricao: `Caso ${values.nome.trim()} cadastrado pela equipe. Revisar dados, documentos e definir próximos passos.`,
-              due_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+              due_at: prazoEmDiasNesteHorario(1),
               metadata: { origem_caso_id: casoId, etapa: "analise_inicial_interno" },
             });
           }

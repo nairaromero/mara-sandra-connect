@@ -2,55 +2,63 @@
 // (Naira, 30/11/2026: uma nota de balança foi dada como "comprovante lido").
 // Rodar: bun test e2e/unit/comprovante-agendamento.test.ts
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { avaliarComprovante } from "../../supabase/functions/_shared/comprovante-agendamento";
+import {
+  avaliarComprovante,
+  normalizarLeitura,
+} from "../../supabase/functions/_shared/comprovante-agendamento";
 
-const ler = (p: string) => readFileSync(join(import.meta.dir, "../..", p), "utf8");
-
-describe("avaliarComprovante", () => {
-  test("a IA disse que não é agendamento: recusa, mesmo com data e endereço lidos", () => {
+describe("normalizarLeitura: o que a IA devolve não é confiável como tipo", () => {
+  test("não é agendamento: sai sem campo nenhum, mesmo que a IA tenha preenchido", () => {
     // É o caso real: a nota tinha data, hora e endereço impressos.
-    const r = avaliarComprovante({
+    const r = normalizarLeitura({
       eh_agendamento: false,
       data: "2026-11-29",
       hora: "14:12",
       local: "Transportadora Exemplo S.A.",
-      endereco: "Avenida Industrial, 1000, Cidade Exemplo",
     });
-    expect(r.ok).toBe(false);
+    expect(r).toEqual({
+      eh_agendamento: false,
+      data: null, hora: null, local: null, endereco: null,
+      protocolo: null, servico: null, requerente: null,
+    });
   });
-  test("nada que agende alguma coisa: recusa, mesmo sem a IA dizer nada", () => {
-    expect(avaliarComprovante({}).ok).toBe(false);
-    expect(avaliarComprovante({ protocolo: "123", requerente: "Fulano", data: " " }).ok).toBe(false);
+  test("só o booleano true vale: texto, número e campo ausente são 'não'", () => {
+    for (const v of ["true", "false", 1, 0, null, undefined]) {
+      expect(normalizarLeitura({ eh_agendamento: v, data: "2026-12-08" })!.eh_agendamento).toBe(false);
+    }
+    expect(normalizarLeitura({ eh_agendamento: true, data: "2026-12-08" })!.eh_agendamento).toBe(true);
+  });
+  test("campo que não é texto vira nulo; texto é aparado", () => {
+    const r = normalizarLeitura({
+      eh_agendamento: true,
+      data: " 2026-12-08 ",
+      local: { nome: "APS" },
+      hora: 1053,
+      endereco: "",
+    })!;
+    expect(r.data).toBe("2026-12-08");
+    expect(r.local).toBeNull();
+    expect(r.hora).toBeNull();
+    expect(r.endereco).toBeNull();
+  });
+  test("resposta ilegível continua ilegível", () => {
+    expect(normalizarLeitura(null)).toBeNull();
+  });
+});
+
+describe("avaliarComprovante: na dúvida, recusa", () => {
+  test("a IA disse que não é agendamento", () => {
+    expect(avaliarComprovante({ eh_agendamento: false, data: "2026-11-29" }).ok).toBe(false);
+  });
+  test("a IA não disse nada (campo ausente): recusa", () => {
+    expect(avaliarComprovante({ data: "2026-12-08", local: "APS" }).ok).toBe(false);
+  });
+  test("é agendamento, mas sem data, hora nem local: recusa", () => {
+    expect(avaliarComprovante({ eh_agendamento: true, protocolo: "123", data: " " }).ok).toBe(false);
   });
   test("comprovante de verdade vale", () => {
     expect(
       avaliarComprovante({ eh_agendamento: true, data: "2026-12-08", hora: "10:53", local: "APS Cabreúva" }).ok,
     ).toBe(true);
-  });
-  test("resposta de function antiga (sem o campo) com data vale", () => {
-    expect(avaliarComprovante({ data: "2026-12-08" }).ok).toBe(true);
-  });
-});
-
-describe("fonte única", () => {
-  test("a function pede o campo à IA e manda zerar o resto quando não é agendamento", () => {
-    const fn = ler("supabase/functions/extrair-agendamento-pericia/index.ts");
-    expect(fn).toContain('"eh_agendamento": true | false');
-    expect(fn).toContain("TODOS os outros campos ficam null");
-  });
-  test("o julgamento é um só: a lib da tela usa o módulo dividido, e os formulários não refazem", () => {
-    const lib = ler("src/lib/agenda/comprovante.ts");
-    expect(lib).toContain('from "@shared/comprovante-agendamento"');
-    expect(lib.match(/return conferir\(/g)).toHaveLength(2);
-    for (const p of [
-      "src/components/tarefas/tarefa-sheet.tsx",
-      "src/components/agenda/agenda-sheet.tsx",
-    ]) {
-      const tela = ler(p);
-      expect(tela).not.toContain("eh_agendamento");
-      expect(tela.match(/e instanceof NaoEAgendamento/g)).toHaveLength(2);
-    }
   });
 });

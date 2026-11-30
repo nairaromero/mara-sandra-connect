@@ -22,6 +22,7 @@ import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { abrirCredencial, carregarIntegracao, registroDeUso } from "../_shared/ia-integracao.ts";
 import { chatWith, mensagemDoErro, type Attachment } from "../_shared/ia-providers.ts";
 import { extrairJson } from "../_shared/documento-campos.ts";
+import { normalizarLeitura } from "../_shared/comprovante-agendamento.ts";
 import { exigirUsuario } from "../_shared/auth.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
@@ -157,7 +158,8 @@ serve(async (req) => {
         signal: AbortSignal.timeout(IA_TIMEOUT_MS),
       },
     );
-    const campos = extrairJson(res.text || "");
+    // Tipos conferidos aqui, antes de ir para a tela (_shared/comprovante-agendamento.ts).
+    const campos = normalizarLeitura(extrairJson(res.text || ""));
     if (!campos) {
       return jsonResponse({ campos: null, aviso: "nao consegui ler o documento" });
     }

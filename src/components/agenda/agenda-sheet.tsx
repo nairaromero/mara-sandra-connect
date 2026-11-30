@@ -24,6 +24,7 @@ import {
   NaoEAgendamento,
 } from "@/lib/agenda/comprovante";
 import { CampoComprovante } from "@/components/agenda/campo-comprovante";
+import { JustificarDialog } from "@/components/justificar-dialog";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -184,6 +185,7 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
   // Comprovante de agendamento (mesma mecânica do TarefaSheet): IA preenche
   // data/local/protocolo/endereço; nome divergente BLOQUEIA; o arquivo sobe
   // pros Documentos do caso no salvar.
+  const [pedindoMotivoExclusao, setPedindoMotivoExclusao] = useState(false);
   const [comprovanteFile, setComprovanteFile] = useState<File | null>(null);
   // Muda a cada arquivo que NÃO ficou anexado: zera o seletor de arquivo.
   const [versaoComprovante, setVersaoComprovante] = useState(0);
@@ -275,6 +277,7 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
   async function lerComprovante(file: File) {
     if (!ctxCaso?.cliente_nome) {
       toast.error("Os dados do caso ainda estão carregando — tente de novo em instantes.");
+      setVersaoComprovante((v) => v + 1);
       return;
     }
     setExtraindoComprovante(true);
@@ -388,11 +391,28 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
     if (!templateSelecionado) return;
     const t = templates.find((x) => x.nome === templateSelecionado);
     if (!t || templateCabeNoProcesso(t, naturezaProcesso)) return;
-    setTemplateSelecionado("");
-    toast.info(
-      `O template "${t.rotulo ?? t.nome}" não cabe em processo ${ROTULO_NATUREZA[naturezaProcesso!]}.`,
+    const doProcesso = ROTULO_NATUREZA[naturezaProcesso!];
+    // Existe UM template deste tipo que cabe no processo novo: entra no lugar,
+    // e o aviso conta o que aconteceu (antes dizia só que o antigo não cabia).
+    const cabem = templatesVisiveis.filter((o) =>
+      o.itens.some((i) => i.destino === "agenda" && i.tipo === tipo && !i.sem_caso),
     );
-  }, [naturezaProcesso, templateSelecionado, templates]);
+    if (cabem.length === 1) {
+      setTemplateSelecionado(cabem[0].nome);
+      toast.info(
+        `Trocado para o template "${cabem[0].rotulo ?? cabem[0].nome}", que é o de processo ${doProcesso}.`,
+      );
+      return;
+    }
+    // Senão sai — junto com o que ele tinha preenchido, para não sobrar título
+    // de perícia do INSS num processo judicial.
+    setTemplateSelecionado("");
+    setTitulo("");
+    setDescricao("");
+    toast.info(
+      `O template "${t.rotulo ?? t.nome}" não cabe em processo ${doProcesso}. O que ele tinha preenchido foi limpo.`,
+    );
+  }, [naturezaProcesso, templateSelecionado, templates, templatesVisiveis, tipo]);
 
   useEffect(() => {
     if (!aberto) return;
@@ -560,6 +580,17 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
   // (a do template, 1h, ou a que foi gravada). Os outros tipos — reunião,
   // atendimento, ausência de vários dias — seguem com início e fim.
   const dataUnica = tipo === "pericia" || tipo === "audiencia";
+  useEffect(() => {
+    if (!dataUnica || editando || !startInput || !endInput) return;
+    const ini = new Date(inputDatetimeToIso(startInput)).getTime();
+    const fim = new Date(inputDatetimeToIso(endInput)).getTime();
+    // Veio de um tipo com início e fim (ausência de vários dias) e virou
+    // perícia: o fim some da tela, então volta para 1h depois do início.
+    if (Number.isNaN(ini) || Number.isNaN(fim) || fim <= ini || fim - ini > 12 * 3600_000) {
+      setEndInput(isoToInputDatetime(new Date(ini + 3600_000).toISOString()));
+    }
+  }, [dataUnica]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function trocarInicio(novo: string) {
     if (dataUnica && novo) {
       const ini = startInput ? new Date(inputDatetimeToIso(startInput)).getTime() : NaN;
@@ -632,14 +663,9 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
         // Remarcou: as tarefas que acompanham o compromisso vão junto. Não
         // desfaz a edição se falhar — a pessoa fica sabendo e ajusta à mão.
         let acompanharam = 0;
-        if (evento.caso_id && casoId === evento.caso_id) {
+        if (new Date(evento.start_at).getTime() !== new Date(startIso).getTime()) {
           try {
-            acompanharam = await reancorarTarefasDoEvento({
-              eventoId: evento.id,
-              casoId: evento.caso_id,
-              startAntes: evento.start_at,
-              startDepois: startIso,
-            });
+            acompanharam = await reancorarTarefasDoEvento(evento.id);
           } catch (e) {
             console.error("reancorar tarefas do evento:", e);
             toast.warning("Evento atualizado, mas as tarefas dele ficaram com a data antiga", {
@@ -858,8 +884,11 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
   // riscado. Consertar o "guiche que ja foi mas nao saiu da agenda" era isso —
   // evento nao tinha como ser dado por realizado.
   async function alternarConclusao() {
-    if (!editando || !evento || concluiPelaTarefa) return;
+    if (!editando || !evento) return;
     const marcando = !evento.concluido_em;
+    // Perícia e audiência se CONCLUEM pela tarefa delas; daqui só se reabre
+    // (para desfazer um "Compareceu" dado na tarefa errada).
+    if (concluiPelaTarefa && marcando) return;
     setConcluindo(true);
     try {
       await marcarConclusaoEvento(evento.id, marcando, usuario?.id ?? null);
@@ -874,13 +903,29 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
     }
   }
 
-  async function excluir() {
+  // Perícia e audiência não se excluem sem dizer por quê — o mesmo de excluir
+  // tarefa (Naira, 30/11/2026). O banco recusa sem motivo; aqui só se pergunta.
+  function pedirExclusao() {
     if (!editando || !evento) return;
+    if (concluiPelaTarefa) {
+      setPedindoMotivoExclusao(true);
+      return;
+    }
     if (!window.confirm("Excluir este evento?")) return;
+    void excluir();
+  }
+
+  async function excluir(motivo?: string) {
+    if (!editando || !evento) return;
     setExcluindo(true);
     try {
-      await excluirEvento(evento.id);
-      toast.success("Evento excluído.");
+      const tarefasJunto = await excluirEvento({ id: evento.id, tipo: evento.tipo }, motivo);
+      setPedindoMotivoExclusao(false);
+      toast.success(
+        tarefasJunto === 0
+          ? "Evento excluído."
+          : `Evento excluído. ${tarefasJunto} tarefa${tarefasJunto === 1 ? " dele foi excluída" : "s dele foram excluídas"} junto.`,
+      );
       onSaved();
       onClose();
     } catch (e) {
@@ -1210,11 +1255,23 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
           )}
         </div>
 
+        <JustificarDialog
+          aberto={pedindoMotivoExclusao}
+          titulo={`Excluir ${evento?.tipo === "audiencia" ? "audiência" : "perícia"}`}
+          rotulo="Motivo da exclusão"
+          ajuda="O motivo fica nos andamentos do caso. As tarefas abertas ligadas a este compromisso são excluídas junto, com o mesmo motivo."
+          placeholder="Ex.: agendada em duplicidade; perícia cancelada pelo INSS"
+          rotuloConfirmar="Excluir"
+          destrutivo
+          confirmando={excluindo}
+          onFechar={() => setPedindoMotivoExclusao(false)}
+          onConfirmar={(motivo) => void excluir(motivo)}
+        />
         <SheetFooter className="gap-2 sm:gap-2">
           {editando && podeGerenciar && (
             <Button
               variant="ghost"
-              onClick={excluir}
+              onClick={pedirExclusao}
               disabled={excluindo || salvando}
               className="mr-auto text-destructive hover:text-destructive"
             >
@@ -1226,7 +1283,7 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
               Excluir
             </Button>
           )}
-          {editando && podeGerenciar && !concluiPelaTarefa && (
+          {editando && podeGerenciar && (!concluiPelaTarefa || !!evento?.concluido_em) && (
             <Button
               variant="outline"
               onClick={alternarConclusao}

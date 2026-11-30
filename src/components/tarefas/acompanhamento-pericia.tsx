@@ -31,14 +31,18 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/lib/supabase";
 import type { TarefaComJoins } from "@/lib/tarefas/types";
 import { useDestaque } from "@/lib/destaque/destaque-context";
-import { formatarBR } from "@/lib/fuso";
+import { dataHoraBR, formatarBR } from "@/lib/fuso";
 import { useAuth } from "@/hooks/use-auth";
 import { aplicarTemplateProgramatico } from "@/lib/tarefas/aplicador";
-import { lerLista } from "@/lib/leitura";
+import { lerLista, lerUm } from "@/lib/leitura";
+import { periciaAindaNaoAconteceu } from "@/lib/agenda/helpers";
+import { prazoEmDiasNesteHorario } from "@/lib/tarefas/prazo-em-dias";
+import { JustificarDialog } from "@/components/justificar-dialog";
 import {
   andamentoDoLaudo,
   ehPericiaJudicial,
   META_ANALISE_LAUDO,
+  META_LAUDO_PUBLICACAO_ID,
   META_LAUDO_PUBLICADO_EM,
   TEMPLATE_LAUDO_JUDICIAL,
   type LaudoPericia,
@@ -90,6 +94,8 @@ export function AcompanhamentoPericia({
 
   const judicial = ehPericiaJudicial(tarefa);
   const [agindo, setAgindo] = useState<"sem" | Desfecho | LaudoPericia | null>(null);
+  // Resultado de perícia que ainda não aconteceu: espera a justificativa.
+  const [aJustificar, setAJustificar] = useState<Acao | null>(null);
   const { usuario } = useAuth();
   const { marcar: marcarDestaque } = useDestaque();
 
@@ -136,7 +142,18 @@ export function AcompanhamentoPericia({
   // Indeferido (pedido da Naira, 2026-09-01); laudo (judicial) emenda na
   // análise do laudo. Um clique é uma coisa OU outra — é o tipo que impede o
   // Concedido de nascer de um laudo.
-  async function registrar(acao: Acao) {
+  // Laudo ou resultado de uma perícia que ainda não aconteceu: alguma coisa
+  // mudou. O sistema deixa, mas pergunta e exige a justificativa (Naira,
+  // 30/11/2026). "Ainda sem resultado" não precisa: é o esperado.
+  function responder(acao: Acao) {
+    if (acao.tipo !== "sem" && periciaAindaNaoAconteceu(meta, Date.now())) {
+      setAJustificar(acao);
+      return;
+    }
+    void registrar(acao);
+  }
+
+  async function registrar(acao: Acao, justificativa?: string) {
     if (agindo) return;
     const saiu = acao.tipo !== "sem";
     const laudo = acao.tipo === "laudo" ? acao.laudo : undefined;
@@ -166,9 +183,34 @@ export function AcompanhamentoPericia({
         processo_judicial_id: tarefa.processo_judicial_id,
       };
 
+      // A tarefa como está AGORA no banco: o gatilho da publicação e a
+      // remarcação escrevem no metadata por fora, e a cópia do card pode ser de
+      // antes — gravar por cima dela apagaria o aviso do laudo e o vínculo.
+      const atual = await lerUm<{ metadata: Record<string, unknown> | null }>(
+        supabase.from("tarefas").select("metadata").eq("id", tarefa.id).maybeSingle(),
+        "a tarefa de conferência",
+      );
+      const metaAtual = (atual?.metadata ?? tarefa.metadata ?? {}) as Record<string, unknown>;
+
       if (tarefa.caso_id) {
         vinculo = await resolverProcesso();
         semVinculo = !vinculo.processo_admin_id && !vinculo.processo_judicial_id;
+        // A natureza vale pelo processo JÁ resolvido: tarefa antiga, sem
+        // processo, num caso cujo único processo é judicial, mostrava os botões
+        // do INSS — e "deferido" lançaria Concedido no processo judicial.
+        const judicialDeFato = ehPericiaJudicial({
+          metadata: metaAtual,
+          processo_judicial_id: vinculo.processo_judicial_id,
+        });
+        if (saiu && judicialDeFato !== !!laudo) {
+          toast.error(
+            judicialDeFato
+              ? "Esta perícia é de processo judicial: o que se registra é o laudo."
+              : "Esta perícia é do INSS: o que se registra é o resultado.",
+            { description: "Ligue a tarefa ao processo certo e registre de novo." },
+          );
+          return;
+        }
         const { data: and, error } = await supabase
           .from("andamentos")
           .insert({
@@ -177,7 +219,11 @@ export function AcompanhamentoPericia({
             processo_judicial_id: vinculo.processo_judicial_id,
             origem: "interno",
             titulo: texto.titulo,
-            descricao: texto.descricao,
+            descricao:
+              texto.descricao +
+              (justificativa
+                ? ` Registrado antes da data marcada para a perícia. Justificativa: ${justificativa}`
+                : ""),
             data_evento: agora.toISOString(),
             // Só a notícia boa vai pro parceiro. As conferências sem novidade
             // são ruído pra quem está do lado de fora.
@@ -187,6 +233,7 @@ export function AcompanhamentoPericia({
               resultado_saiu: saiu,
               tarefa_id: tarefa.id,
               ...(laudo ? { laudo_pericia_judicial: laudo } : {}),
+              ...(justificativa ? { registrado_antes_da_pericia: justificativa } : {}),
             },
           })
           .select("id")
@@ -202,7 +249,7 @@ export function AcompanhamentoPericia({
 
       const novoDue = saiu
         ? null
-        : new Date(Date.now() + DIAS_ENTRE_CHECAGENS * 86400_000).toISOString();
+        : prazoEmDiasNesteHorario(DIAS_ENTRE_CHECAGENS);
 
       const { error: errT } = await supabase
         .from("tarefas")
@@ -211,10 +258,14 @@ export function AcompanhamentoPericia({
           completed_at: saiu ? agora.toISOString() : null,
           due_at: novoDue,
           metadata: {
-            ...(tarefa.metadata ?? {}),
-            checagens: [...checagens, agora.toISOString()],
+            ...metaAtual,
+            checagens: [
+              ...(Array.isArray(metaAtual.checagens) ? (metaAtual.checagens as string[]) : checagens),
+              agora.toISOString(),
+            ],
             ...(saiu ? { resultado_em: agora.toISOString() } : {}),
             ...(laudo ? { laudo_pericia_judicial: laudo } : {}),
+            ...(justificativa ? { registrado_antes_da_pericia: justificativa } : {}),
           },
         })
         .eq("id", tarefa.id);
@@ -227,22 +278,38 @@ export function AcompanhamentoPericia({
         : desfecho
           ? TEMPLATE_DO_DESFECHO[desfecho]
           : null;
-      // Uma análise por laudo: se a publicação do tribunal (ou um laudo
-      // anterior) já abriu a análise neste processo, não nasce outra.
+      // Uma análise por LAUDO. Não nasce outra quando:
+      //  - a publicação DESTE laudo (a que avisou esta conferência) já abriu a
+      //    dela — esteja aberta ou já concluída;
+      //  - já há uma análise de laudo aberta neste processo pelo botão (laudo
+      //    anterior ainda em análise).
+      // Publicação de outro laudo não conta: cada uma tem a sua tarefa.
       let analiseJaAberta = false;
       if (laudo && tarefa.caso_id && vinculo.processo_judicial_id) {
-        const abertas = await lerLista<{ id: string }>(
+        const publicacao = metaAtual[META_LAUDO_PUBLICACAO_ID];
+        const base = () =>
           supabase
             .from("tarefas")
             .select("id")
-            .eq("caso_id", tarefa.caso_id)
-            .eq("processo_judicial_id", vinculo.processo_judicial_id)
-            .in("status", ["a_fazer", "fazendo"])
+            .eq("caso_id", tarefa.caso_id!)
+            .eq("processo_judicial_id", vinculo.processo_judicial_id!)
             .eq(`metadata->>${META_ANALISE_LAUDO}`, "true")
-            .limit(1),
-          "análise de laudo aberta neste processo",
-        );
-        analiseJaAberta = abertas.length > 0;
+            .limit(1);
+        const [daPublicacao, doBotao] = await Promise.all([
+          typeof publicacao === "string"
+            ? lerLista<{ id: string }>(
+                base().eq("metadata->>origem_andamento_id", publicacao),
+                "análise aberta pela publicação deste laudo",
+              )
+            : Promise.resolve([]),
+          lerLista<{ id: string }>(
+            base()
+              .in("status", ["a_fazer", "fazendo"])
+              .eq("metadata->>template_aplicado", TEMPLATE_LAUDO_JUDICIAL),
+            "análise de laudo aberta neste processo",
+          ),
+        ]);
+        analiseJaAberta = daPublicacao.length > 0 || doBotao.length > 0;
       }
 
       if (proximo && tarefa.caso_id && !analiseJaAberta) {
@@ -272,7 +339,7 @@ export function AcompanhamentoPericia({
       toast.success(
         laudo
           ? analiseJaAberta
-            ? "Laudo registrado — a análise do laudo já está aberta neste processo."
+            ? "Laudo registrado — a análise deste laudo já foi aberta neste processo."
             : "Laudo registrado — análise do laudo aberta. O processo segue até a sentença."
           : saiu
             ? desfecho === "indeferido"
@@ -343,7 +410,7 @@ export function AcompanhamentoPericia({
               size="sm"
               variant="outline"
               disabled={agindo !== null}
-              onClick={() => registrar({ tipo: "sem" })}
+              onClick={() => responder({ tipo: "sem" })}
             >
               {agindo === "sem" ? (
                 <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
@@ -365,7 +432,7 @@ export function AcompanhamentoPericia({
                     size="sm"
                     variant={laudo === "favoravel" ? "default" : "outline"}
                     disabled={agindo !== null}
-                    onClick={() => registrar({ tipo: "laudo", laudo })}
+                    onClick={() => responder({ tipo: "laudo", laudo })}
                   >
                     {agindo === laudo ? (
                       <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
@@ -386,7 +453,7 @@ export function AcompanhamentoPericia({
                     size="sm"
                     variant={desfecho === "deferido" ? "default" : "outline"}
                     disabled={agindo !== null}
-                    onClick={() => registrar({ tipo: "desfecho", desfecho })}
+                    onClick={() => responder({ tipo: "desfecho", desfecho })}
                   >
                     {agindo === desfecho ? (
                       <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
@@ -415,6 +482,24 @@ export function AcompanhamentoPericia({
           )}
         </>
       )}
+      <JustificarDialog
+        aberto={aJustificar !== null}
+        titulo="A perícia ainda não aconteceu"
+        pergunta={
+          `Esta perícia está marcada para ${periciaEm ? dataHoraBR(periciaEm) : "uma data futura"} e ainda não aconteceu. ` +
+          `Tem certeza de que quer registrar ${judicial ? "o laudo" : "o resultado"} dela?`
+        }
+        rotulo="Por que registrar antes da data?"
+        ajuda="A justificativa fica no andamento do caso, com seu nome e a data."
+        placeholder="Ex.: perícia antecipada; o laudo já foi juntado"
+        rotuloConfirmar="Registrar"
+        onFechar={() => setAJustificar(null)}
+        onConfirmar={(texto) => {
+          const acao = aJustificar;
+          setAJustificar(null);
+          if (acao) void registrar(acao, texto);
+        }}
+      />
     </div>
   );
 }

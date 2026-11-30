@@ -64,6 +64,9 @@ export function periciaEhJudicial(p: {
 export const META_ANALISE_LAUDO = "analise_laudo_pericia";
 /** Posta pelo gatilho da publicação na conferência aberta: "o laudo foi publicado". */
 export const META_LAUDO_PUBLICADO_EM = "laudo_publicado_em";
+/** Idem: QUAL publicação avisou a conferência (id do andamento). É por ela que
+ *  o botão do laudo sabe se a análise deste laudo já foi aberta. */
+export const META_LAUDO_PUBLICACAO_ID = "laudo_publicacao_andamento_id";
 
 const ROTULO_LAUDO: Record<LaudoPericia, string> = {
   favoravel: "FAVORÁVEL",
