@@ -23,6 +23,7 @@ import {
   type CamposComprovante,
   NaoEAgendamento,
 } from "@/lib/agenda/comprovante";
+import { CampoComprovante } from "@/components/agenda/campo-comprovante";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -184,6 +185,16 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
   // data/local/protocolo/endereço; nome divergente BLOQUEIA; o arquivo sobe
   // pros Documentos do caso no salvar.
   const [comprovanteFile, setComprovanteFile] = useState<File | null>(null);
+  // Muda a cada arquivo que NÃO ficou anexado: zera o seletor de arquivo.
+  const [versaoComprovante, setVersaoComprovante] = useState(0);
+  function removerComprovante() {
+    setComprovanteFile(null);
+    setComprovanteDivergente(null);
+    setVersaoComprovante((v) => v + 1);
+    toast.info("Comprovante removido — ele não vai para os Documentos do caso.", {
+      description: "Os campos que ele preencheu continuam como estão: confira antes de salvar.",
+    });
+  }
   const [extraindoComprovante, setExtraindoComprovante] = useState(false);
   const [comprovanteDivergente, setComprovanteDivergente] = useState<{
     campos: CamposComprovante;
@@ -268,6 +279,9 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
     }
     setExtraindoComprovante(true);
     setComprovanteDivergente(null);
+    // Recusado, ilegível ou com erro: o arquivo não fica — e o campo não pode
+    // continuar mostrando o nome dele como se estivesse anexado.
+    let ficou = false;
     try {
       const campos = await extrairComprovante(file);
       if (!campos) {
@@ -276,9 +290,11 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
       }
       if (!mesmoNome(campos.requerente, ctxCaso?.cliente_nome)) {
         setComprovanteDivergente({ campos, file, requerente: campos.requerente ?? "" });
+        ficou = true;
         return;
       }
       aplicarComprovante(campos, file);
+      ficou = true;
       if (!avisarSeDataPassada(campos)) {
         toast.success("Comprovante lido — confira os campos preenchidos.");
       }
@@ -290,6 +306,7 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
       console.error("extrair comprovante falhou:", e);
       toast.error("Falha ao ler o comprovante. Preencha os campos na mão.");
     } finally {
+      if (!ficou) setVersaoComprovante((v) => v + 1);
       setExtraindoComprovante(false);
     }
   }
@@ -982,15 +999,13 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
               <Label htmlFor="ag-comprovante">
                 Comprovante do agendamento (PDF/foto) ou publicação
               </Label>
-              <Input
+              <CampoComprovante
                 id="ag-comprovante"
-                type="file"
-                accept="application/pdf,image/*"
-                disabled={extraindoComprovante}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) lerComprovante(f);
-                }}
+                arquivo={comprovanteFile}
+                lendo={extraindoComprovante}
+                versao={versaoComprovante}
+                onEscolher={lerComprovante}
+                onRemover={removerComprovante}
               />
               <p className="text-xs text-muted-foreground">
                 {extraindoComprovante ? (
@@ -1069,7 +1084,10 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
                       type="button"
                       size="sm"
                       variant="ghost"
-                      onClick={() => setComprovanteDivergente(null)}
+                      onClick={() => {
+                          setComprovanteDivergente(null);
+                          setVersaoComprovante((v) => v + 1);
+                        }}
                     >
                       Descartar arquivo
                     </Button>

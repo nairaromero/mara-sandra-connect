@@ -66,6 +66,8 @@ test("nota de balança no lugar do comprovante: avisa e não preenche", async ({
   // Não diz "lido", e nada da nota foi parar no formulário.
   await expect(page.getByText(/lido — data, local/)).toHaveCount(0);
   await expect(page.getByText("Comprovante lido")).toHaveCount(0);
+  // E o campo não fica com o nome do arquivo recusado, como se estivesse anexado.
+  await expect(page.locator("#t-comprovante")).toHaveValue("");
   const html = await page.getByRole("dialog").innerHTML();
   expect(html).not.toContain("Transportadora Exemplo");
   expect(html).not.toContain("Avenida Industrial");
@@ -98,4 +100,14 @@ test("comprovante de verdade continua preenchendo", async ({ page }) => {
     .setInputFiles({ name: "comprovante.pdf", mimeType: "application/pdf", buffer: PDF });
   await expect(page.getByText(/lido — data, local/)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Não é um comprovante de agendamento", { exact: true })).toHaveCount(0);
+
+  // Anexou por engano: dá para tirar antes de salvar (Naira, 30/11/2026 — o
+  // campo não tinha como remover, e o arquivo ia para os Documentos do caso).
+  const anexado = page.locator("[data-comprovante-anexado]");
+  await expect(anexado).toContainText("comprovante.pdf");
+  await page.getByRole("button", { name: "Remover comprovante.pdf" }).click();
+  await expect(page.getByText(/Comprovante removido/)).toBeVisible();
+  await expect(anexado).toHaveCount(0);
+  await expect(page.getByText(/lido — data, local/)).toHaveCount(0);
+  await expect(page.locator("#t-comprovante")).toHaveValue("");
 });

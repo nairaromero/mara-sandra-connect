@@ -45,6 +45,7 @@ import {
   type CamposComprovante,
   NaoEAgendamento,
 } from "@/lib/agenda/comprovante";
+import { CampoComprovante } from "@/components/agenda/campo-comprovante";
 import { AvisoParceiroEvento } from "@/components/agenda/aviso-parceiro-evento";
 import {
   PRIORIDADE_LABEL,
@@ -239,6 +240,16 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
   // data/local/protocolo/endereço; no salvar, o arquivo sobe pros Documentos
   // do caso seguindo a numeração dos arquivos existentes ("26 - …").
   const [comprovanteFile, setComprovanteFile] = useState<File | null>(null);
+  // Muda a cada arquivo que NÃO ficou anexado: zera o seletor de arquivo.
+  const [versaoComprovante, setVersaoComprovante] = useState(0);
+  function removerComprovante() {
+    setComprovanteFile(null);
+    setComprovanteDivergente(null);
+    setVersaoComprovante((v) => v + 1);
+    toast.info("Comprovante removido — ele não vai para os Documentos do caso.", {
+      description: "Os campos que ele preencheu continuam como estão: confira antes de salvar.",
+    });
+  }
   const [extraindoComprovante, setExtraindoComprovante] = useState(false);
   const [avisoProtocolo, setAvisoProtocolo] = useState<string>("");
   const [avisoEndereco, setAvisoEndereco] = useState<string>("");
@@ -321,6 +332,9 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
     }
     setExtraindoComprovante(true);
     setComprovanteDivergente(null);
+    // Recusado, ilegível ou com erro: o arquivo não fica — e o campo não pode
+    // continuar mostrando o nome dele como se estivesse anexado.
+    let ficou = false;
     try {
       const campos = await extrairComprovante(file);
       if (!campos) {
@@ -335,9 +349,11 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
           file,
           requerente: campos.requerente ?? "",
         });
+        ficou = true;
         return;
       }
       aplicarComprovante(campos, file);
+      ficou = true;
       // Comprovante velho: perícia com data já passada some da lista de
       // Ativos e parece que o agendamento "não funcionou".
       if (!avisarSeDataPassada(campos)) {
@@ -351,6 +367,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
       console.error("extrair comprovante falhou:", e);
       toast.error("Falha ao ler o comprovante. Preencha os campos na mão.");
     } finally {
+      if (!ficou) setVersaoComprovante((v) => v + 1);
       setExtraindoComprovante(false);
     }
   }
@@ -1763,16 +1780,14 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
                 <Label htmlFor="t-comprovante">
                   Comprovante do agendamento (PDF/foto) ou publicação
                 </Label>
-                <Input
-                  id="t-comprovante"
-                  type="file"
-                  accept="application/pdf,image/*"
-                  disabled={extraindoComprovante}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) lerComprovante(f);
-                  }}
-                />
+                <CampoComprovante
+                id="t-comprovante"
+                arquivo={comprovanteFile}
+                lendo={extraindoComprovante}
+                versao={versaoComprovante}
+                onEscolher={lerComprovante}
+                onRemover={removerComprovante}
+              />
                 <p className="text-xs text-muted-foreground">
                   {extraindoComprovante ? (
                     <span className="inline-flex items-center gap-1">
@@ -1855,7 +1870,10 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        onClick={() => setComprovanteDivergente(null)}
+                        onClick={() => {
+                          setComprovanteDivergente(null);
+                          setVersaoComprovante((v) => v + 1);
+                        }}
                       >
                         Descartar arquivo
                       </Button>
