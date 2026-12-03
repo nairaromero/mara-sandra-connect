@@ -981,6 +981,7 @@ function ParceirosPage() {
                         .map((p) => (
                           <div
                             key={p.id}
+                            data-parceiro-card
                             className="rounded-lg border border-border bg-card p-3 space-y-2"
                           >
                             <div className="flex items-start justify-between gap-2">
@@ -1017,7 +1018,22 @@ function ParceirosPage() {
                               </span>
                               <span>Tel: {formatarTelefone(p.telefone) || "—"}</span>
                             </div>
-                            <div className="flex justify-end gap-0.5 border-t border-border pt-1.5">
+                            {/* "Editar" com texto e no começo do rodapé: era um lápis
+                                sem rótulo no fim da linha e não se achava (#355).
+                                `update-parceiro` exige admin na function. */}
+                            <div className="flex flex-wrap items-center justify-end gap-0.5 border-t border-border pt-1.5">
+                              {isAdmin && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => abrirEditar(p)}
+                                  title="Editar parceiro"
+                                  className="mr-auto"
+                                >
+                                  <Pencil className="h-3.5 w-3.5 mr-1" />
+                                  Editar
+                                </Button>
+                              )}
                               {isAdmin && p.ativo && (
                                 <Button
                                   size="sm"
@@ -1049,16 +1065,6 @@ function ParceirosPage() {
                               >
                                 <FileSignature className="h-3.5 w-3.5" />
                               </Button>
-                              {isAdmin && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => abrirEditar(p)}
-                                  aria-label="Editar parceiro"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </Button>
-                              )}
                               {!ehDaEquipe(p) &&
                                 (p.ativo ? (
                                   <Button
@@ -1110,7 +1116,7 @@ function ParceirosPage() {
                             .map((p) => (
                               <TableRow key={p.id}>
                                 <TableCell className="font-medium">{p.nome ?? "—"}</TableCell>
-                                <TableCell className="text-muted-foreground">
+                                <TableCell className="text-muted-foreground break-all">
                                   {p.email ?? "—"}
                                 </TableCell>
                                 <TableCell>{p.oab ?? "—"}</TableCell>
@@ -1142,7 +1148,21 @@ function ParceirosPage() {
                                   </div>
                                 </TableCell>
                                 <TableCell className="text-right">
-                                  <div className="flex justify-end gap-0.5">
+                                  {/* "Editar" com texto e primeiro das ações; elas quebram
+                                      linha em vez de empurrar a tabela para a rolagem
+                                      horizontal (#355). */}
+                                  <div className="flex flex-wrap justify-end gap-0.5">
+                                    {isAdmin && (
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => abrirEditar(p)}
+                                        title="Editar parceiro"
+                                      >
+                                        <Pencil className="h-3.5 w-3.5 mr-1" />
+                                        Editar
+                                      </Button>
+                                    )}
                                     {isAdmin && p.ativo && (
                                       <Button
                                         size="sm"
@@ -1180,16 +1200,6 @@ function ParceirosPage() {
                                     >
                                       <FileSignature className="h-3.5 w-3.5" />
                                     </Button>
-                                    {isAdmin && (
-                                      <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() => abrirEditar(p)}
-                                        aria-label="Editar parceiro"
-                                      >
-                                        <Pencil className="h-3.5 w-3.5" />
-                                      </Button>
-                                    )}
                                     {!ehDaEquipe(p) &&
                                       (p.ativo ? (
                                         <Button
