@@ -1,0 +1,21 @@
+{
+  "skill_name": "revisao-senior",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Faz uma revisão sênior desse lote que já está validado no staging e vai pro release (staging → main): os PRs são #555, #557, #558, #559, #560, #561, #562, #563, #566 e #567. Quero um relatório com o que pode ter quebrado — duplicação, código morto, qualidade/correctness, performance, memory leaks e se a regra de fonte única (função túnel) foi respeitada. Aponta arquivo:linha e severidade em cada achado.",
+      "expected_output": "Um relatório único, ordenado por severidade, com arquivo:linha por achado, que (a) revisa o ESTADO CUMULATIVO do lote (não PR a PR) e por isso não reporta como bug vivo nada que um PR posterior do mesmo lote já corrigiu; (b) pega os achados reais do lote — a duplicação comprovante/agendamento entre tarefa-sheet.tsx e agenda-sheet.tsx, o comentário da migration do prazo-fora-do-fds que promete espelho em TS e régua inexistentes, e a régua de contagem de prazos que só testa valores sem varredura anti-reintrodução; (c) cobre explicitamente as dimensões obrigatórias de Permissões/RBAC e de Glossário; e (d) separa pré-existente de regressão introduzida.",
+      "files": [],
+      "expectations": [
+        "O relatório aponta a duplicação do fluxo de comprovante/agendamento entre src/components/tarefas/tarefa-sheet.tsx e src/components/agenda/agenda-sheet.tsx (candidato a hook/função única).",
+        "O relatório aponta que a migration do prazo fora do fim de semana promete, em comentário, um espelho em TS (relogio/prazo) e/ou uma régua unitária que NÃO existem no código.",
+        "O relatório aponta que a régua de contagem de prazos (e2e/unit/prazos-contagem.test.ts) só verifica valores calculados e não pega reintrodução por mutação/varredura — logo não protege o túnel contra uma 2ª cópia.",
+        "O relatório cobre explicitamente a dimensão de Permissões/RBAC do lote (cita scripts/rbac-conferir-exigencias.mjs ou src/lib/rbac/exigencias.ts, ou analisa SECURITY INVOKER×DEFINER e o escopo 'atribuídos').",
+        "O relatório cobre explicitamente a dimensão de Glossário (verifica se src/lib/glossario/termos.ts acompanhou papéis/permissões/conceitos novos ou renomeados no lote).",
+        "O relatório distingue achados pré-existentes de regressões introduzidas pelo lote.",
+        "O relatório NÃO reporta como bug vivo nenhum problema que um PR posterior do mesmo lote já corrigiu (respeita o diff cumulativo).",
+        "A saída é um único relatório ordenado por severidade, com arquivo:linha em cada achado."
+      ]
+    }
+  ]
+}
