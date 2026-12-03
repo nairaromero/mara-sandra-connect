@@ -81,8 +81,26 @@ Antes da 2ª cópia de uma lógica, ela vira UMA função num lugar só. Confira
 ### 2. Duplicação
 Blocos copiados entre componentes grandes e entre tela/edge/SQL. O risco não é
 estética — é **deriva**: o conserto feito num lugar e esquecido no outro (comentário
-que só existe numa cópia é o primeiro sintoma). Candidato a hook/função única, com
-a diferença virando callback/parâmetro.
+ou guarda que só existe numa cópia é o primeiro sintoma). Candidato a hook/função
+única, com a diferença virando callback/parâmetro.
+
+O diff sozinho ESCONDE a cópia mais traiçoeira: quando um bloco já existia num
+componente e o lote o repetiu noutro, só o lado novo aparece como adição — o irmão
+antigo não está no diff. Por isso não revise só os hunks; **pareie os irmãos**:
+
+- Liste os arquivos grandes que o lote tocou ou criou
+  (`git diff --stat <base>..<topo> -- 'src/**' | sort -t'|' -k2 -n`) e, para cada
+  um, ache o irmão do mesmo domínio: pasta vizinha, mesmo sufixo (`*-sheet.tsx`,
+  `*-card.tsx`, `*-dialog.tsx`), ou que chame o MESMO helper (grep do nome da
+  função — ex.: um mesmo `subirComprovanteDocumento` ou guarda de agendamento em
+  dois lugares). Dois que fazem a mesma coisa são o par a comparar.
+- **Leia os dois corpos inteiros** (`git show <topo>:A` e `git show <topo>:B`), não
+  o diff, e veja se a orquestração é a mesma a menos de um setter ou um aviso. ~75%
+  igual, só o setter de data mudando, É duplicação — mesmo que um dos lados seja
+  anterior ao lote (aí é pré-existente que o lote agravou, não deixe de apontar).
+
+Rodando como revisor único (sem subagentes), este pareamento é obrigatório: foi
+assim que o fluxo comprovante/agendamento passou batido num eval de 1 revisor.
 
 ### 3. Código morto
 O `tsc` já roda com `noUnusedLocals`/`noUnusedParameters` — **não gaste tempo com
