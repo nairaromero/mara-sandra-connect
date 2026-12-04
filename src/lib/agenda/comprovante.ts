@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { avaliarComprovante, type CamposComprovante } from "@shared/comprovante-agendamento";
 
 export type { CamposComprovante } from "@shared/comprovante-agendamento";
+export { limparCamposComprovante, type SettersComprovante } from "./comprovante-campos";
 
 /**
  * O arquivo (ou o texto colado) foi lido, mas não é um agendamento. Quem chama
