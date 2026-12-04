@@ -366,6 +366,11 @@ o sistema em produção. Quando chegar, vale o seguinte:
   ela, `MSC05`), no comparecimento e no resultado/laudo. Confirmar depois de registrar o resultado
   não recria a conferência (`conferenciaJaExiste`).
   Provas: `template-natureza-processo.spec.ts`, `pericia-compareceu-sai-da-agenda.spec.ts`.
+  Agendar perícia/audiência num FIM DE SEMANA só AVISA — não move a data (quem marca é o INSS/juízo):
+  entra nos guardas do agendamento ("Tem certeza que quer agendar?", junto de data passada/duplicado)
+  nos dois sheets (agenda e tarefa). A decisão é `ehFimDeSemanaBR` (`src/lib/fuso.ts`, calendário de
+  Brasília). NÃO confundir com o PRAZO, que o banco MOVE do fim de semana (abaixo). Régua:
+  `e2e/unit/fim-de-semana-agendamento.test.ts`.
   Prazo não cai em fim de semana (27/11): quem garante é o banco, na gravação —
   `private.prazo_fora_do_fim_de_semana`, pelo gatilho `zz_prazo_fora_do_fds` em `tarefas.due_at` e em
   `solicitacoes_documento.prazo_at` (o `zz_` é de propósito: roda depois dos gatilhos que DEFINEM o

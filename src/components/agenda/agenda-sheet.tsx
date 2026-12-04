@@ -62,6 +62,7 @@ import {
   comoLocalBR,
   dataHoraBR,
   deLocalBR,
+  ehFimDeSemanaBR,
   formatarBR,
   horaBR,
   hojeChaveBR,
@@ -720,6 +721,11 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
                 `Este cliente já tem ${TIPO_LABEL[tipo].toLowerCase()} neste dia (às ${hora}).`,
               );
             }
+          }
+          if (ehFimDeSemanaBR(startIso)) {
+            avisos.push(
+              `A data do agendamento (${dataHoraBR(startIso)}) cai num FIM DE SEMANA (sábado ou domingo) — confira se está certa.`,
+            );
           }
           if (avisos.length > 0) {
             setAvisosAgenda(avisos);
