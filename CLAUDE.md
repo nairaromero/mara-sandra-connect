@@ -408,6 +408,10 @@ o sistema em produção. Quando chegar, vale o seguinte:
   `_shared/comprovante-agendamento.ts` (`@shared/…`). Na dúvida, recusa. A lib da tela lança
   `NaoEAgendamento`; os formulários mostram a mensagem, sem preencher nem anexar; `<CampoComprovante>`
   é o campo, com "Remover". Régua: `e2e/unit/comprovante-agendamento.test.ts`.
+  Remover o comprovante LIMPA os campos que ele preencheu (data/local/protocolo/endereço) — fonte única
+  `limparCamposComprovante` em `src/lib/agenda/comprovante-campos.ts` (módulo puro), usada pelos dois sheets,
+  para o comprovante certo (anexado depois, só dá trocando) preencher do zero (#563, 04/12). Régua:
+  `e2e/unit/comprovante-limpar-campos.test.ts`.
   Aviso de perícia só nasce de AGENDAMENTO (30/11): `tg_rascunho_pericia_andamento` lê o TEXTO do
   andamento ("perícia" + "marcad|agendad|remarcad|designad") e abre a tarefa de aviso. Andamento que o
   próprio sistema grava sobre uma perícia já agendada (comparecimento, resultado/laudo, exclusão) leva
