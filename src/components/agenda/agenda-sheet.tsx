@@ -18,6 +18,7 @@ import {
 import {
   extrairComprovante,
   extrairDePublicacao,
+  limparCamposComprovante,
   mesmoNome,
   subirComprovanteDocumento,
   type CamposComprovante,
@@ -193,8 +194,20 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
     setComprovanteFile(null);
     setComprovanteDivergente(null);
     setVersaoComprovante((v) => v + 1);
-    toast.info("Comprovante removido — ele não vai para os Documentos do caso.", {
-      description: "Os campos que ele preencheu continuam como estão: confira antes de salvar.",
+    // Zera o que o comprovante preencheu, para o comprovante certo (anexado
+    // depois — só dá para trocar removendo primeiro) preencher do zero. #563.
+    limparCamposComprovante({
+      setQuando: (iso) => {
+        setStartInput(iso);
+        setEndInput(iso);
+      },
+      setLocal,
+      setProtocolo: setAvisoProtocolo,
+      setEndereco: setAvisoEndereco,
+      setAvisoEditado,
+    });
+    toast.info("Comprovante removido — os campos que ele preencheu foram limpos.", {
+      description: "Anexe o comprovante certo para preencher de novo.",
     });
   }
   const [extraindoComprovante, setExtraindoComprovante] = useState(false);
