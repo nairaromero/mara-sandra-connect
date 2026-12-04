@@ -198,17 +198,38 @@ echo "==> 3/4 restore no staging…"
 #     Abortar faz o run falhar e o passo "Avisa que o espelho falhou" do workflow
 #     abre o card (a mesma rotina das outras abortagens, sem reinventar nada).
 echo "==> 3c/6 conferindo que as tabelas de EXCLUIR ficaram VAZIAS no staging…"
-excluir_com_linhas="$(psql "$STG_URL" -tAX -v ON_ERROR_STOP=1 -c "
-  do \$\$ declare tbl text; cnt bigint; begin
-    create temp table _excluir_contagem(tabela text, linhas bigint) on commit drop;
+# A contagem roda TODA dentro de UM bloco DO e aborta por `raise exception` — o
+# bash decide pelo CÓDIGO DE SAÍDA do psql, não por texto capturado. O jeito
+# antigo criava uma temp table `on commit drop` DENTRO do DO e a lia num SELECT
+# SEGUINTE: a temp table era descartada no commit do DO (antes do SELECT) e o
+# que sobrava no stdout era o tag "DO" do psql — a variável virava "DO"
+# (não-vazia) e o espelho abortava SEMPRE (#516: quebrou de 30/11 a 03/12,
+# apagou o auth e deixou PII de produção crua no staging).
+if ! psql "$STG_URL" -q -v ON_ERROR_STOP=1 -c "
+  do \$\$
+  declare tbl text; cnt bigint; bad text := '';
+  begin
     foreach tbl in array $(sql_array "${EXCLUIR[@]}") loop
       if to_regclass('public.' || tbl) is null then continue; end if;
       execute format('select count(*) from public.%I', tbl) into cnt;
-      if cnt > 0 then insert into _excluir_contagem(tabela, linhas) values (tbl, cnt); end if;
+      if cnt > 0 then
+        bad := bad || case when bad = '' then '' else ', ' end || tbl || ' (' || cnt || ' linha(s))';
+      end if;
     end loop;
-  end \$\$;
-  select coalesce(string_agg(tabela || ' (' || linhas || ' linha(s))', ', ' order by tabela), '') from _excluir_contagem")"
-[ -z "$excluir_com_linhas" ] || { echo "ABORTANDO: tabela(s) de EXCLUIR com dados no staging após o restore: $excluir_com_linhas. É dado sensível de produção vazando para o staging — alguém deu a policy espelho_leitura_select (ou tirou a RLS) de uma tabela sensível sem pô-la em EXCLUIR, ou uma repopulação entrou antes desta checagem. Investigar antes do próximo espelho."; exit 1; }
+    if bad <> '' then
+      raise exception 'tabela(s) de EXCLUIR com dados no staging após o restore: %', bad;
+    end if;
+  end \$\$;"; then
+  # O restore (3/4) trouxe os dados CRUS de produção e a anonimização (4/4) ainda
+  # NÃO rodou — abortar SEM limpar deixaria PII de produção sem máscara no staging
+  # (foi o incidente do #516). Limpa igual ao caminho de abort do 3b.
+  echo "ABORTANDO: tabela(s) de EXCLUIR com dados no staging após o restore (ver o erro acima). É dado sensível de produção vazando para o staging — alguém deu a policy espelho_leitura_select (ou tirou a RLS) de uma tabela sensível sem pô-la em EXCLUIR, ou uma repopulação entrou antes desta checagem. Limpando o staging para não deixar dado de produção SEM máscara."
+  psql "$STG_URL" -q -c "do \$\$ declare r record; begin
+    for r in select tablename from pg_tables where schemaname='public' and tablename::text <> all($NAO_LIMPAR_NO_STG) loop
+      execute format('truncate table public.%I cascade', r.tablename);
+    end loop; end \$\$;"
+  exit 1
+fi
 
 # (f) Escritório: os dados de produção apontam para o id do escritório de
 #     PRODUÇÃO; o staging preserva os seus. Sem a troca, a anonimização falha
