@@ -4,6 +4,7 @@
 // "sexta às 09:00" tem que ser 09:00 no Brasil mesmo quando quem agenda está
 // na Europa. Ver src/lib/fuso.ts.
 
+import { prazoEmDiasNesteHorario } from "@/lib/tarefas/prazo-em-dias";
 import { comoLocalBR, deLocalBR } from "@/lib/fuso";
 
 /**
@@ -130,7 +131,68 @@ export function calcularDueAtRelativo(
     sexta.setDate(sexta.getDate() + (offsetDias ?? 0));
     return sexta.toISOString();
   }
-  // "hoje" — fallback: hoje + offset
+  // "hoje": prazo interno de `offset` dias, contado do próximo dia útil.
   if (typeof offsetDias !== "number") return null;
-  return new Date(Date.now() + offsetDias * 86400_000).toISOString();
+  return prazoEmDiasNesteHorario(offsetDias);
+}
+
+/** Evento que ainda está por acontecer: nem dado por realizado, nem já passado.
+ *  É o que a aba Atividades do caso mostra em "Ativos". */
+export function eventoAtivo(
+  e: { end_at: string; concluido_em: string | null },
+  agora: number,
+): boolean {
+  return !e.concluido_em && new Date(e.end_at).getTime() >= agora;
+}
+
+/** O que a tarefa guarda sobre o compromisso que a ancorou. */
+export interface AncoraDaTarefa {
+  evento_id?: string;
+  pericia_em?: string;
+  ancora_prazo?: string;
+  ancora_offset_dias?: number;
+  checagens?: unknown[];
+}
+
+/**
+ * A perícia desta tarefa ainda NÃO aconteceu? Pela data que a tarefa guarda
+ * (`pericia_em`, mantida em dia quando a perícia é remarcada). Sem data, não
+ * dá para dizer — e aí não se pergunta nada a ninguém.
+ * Quem registra comparecimento ou resultado de perícia futura justifica.
+ */
+export function periciaAindaNaoAconteceu(meta: AncoraDaTarefa, agora: number): boolean {
+  if (!meta.pericia_em) return false;
+  const quando = new Date(meta.pericia_em).getTime();
+  return !Number.isNaN(quando) && quando > agora;
+}
+
+/**
+ * As duas tarefas são da MESMA perícia? Pelo evento que apontam; sem ele, pela
+ * data da perícia que guardam. `null` quando não dá para saber (tarefa antiga,
+ * sem nenhum dos dois).
+ */
+export function mesmaPericia(a: AncoraDaTarefa, b: AncoraDaTarefa): boolean | null {
+  if (a.evento_id && b.evento_id) return a.evento_id === b.evento_id;
+  if (a.pericia_em && b.pericia_em) {
+    return new Date(a.pericia_em).getTime() === new Date(b.pericia_em).getTime();
+  }
+  return null;
+}
+
+/**
+ * A conferência do resultado/laudo DESTA perícia já existe? Conta a que já foi
+ * concluída: quem registrou o laudo antes de confirmar o comparecimento não
+ * pode ver a conferência nascer de novo (Naira, 30/11/2026). Tarefa antiga,
+ * que não diz de qual perícia é, só conta enquanto está aberta — senão a
+ * conferência concluída de uma perícia de meses atrás impediria a da próxima.
+ */
+export function conferenciaJaExiste(
+  comparecimento: AncoraDaTarefa,
+  conferencias: Array<{ status: string; metadata: unknown }>,
+): boolean {
+  return conferencias.some((c) => {
+    const mesma = mesmaPericia(comparecimento, (c.metadata ?? {}) as AncoraDaTarefa);
+    if (mesma !== null) return mesma;
+    return c.status === "a_fazer" || c.status === "fazendo";
+  });
 }

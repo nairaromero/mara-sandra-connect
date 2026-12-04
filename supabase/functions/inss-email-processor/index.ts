@@ -48,6 +48,13 @@ import { escopado, escritorioDoSistema, exigirUsuarioOuSistema, fetchT } from ".
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 import { decryptSecret } from "../_shared/crypto.ts";
 import { equipeInterna } from "../_shared/equipe.ts";
+import {
+  diaDoPrazo,
+  fatalEmDiasCorridos,
+  prazoLegalNoSistema,
+  recuaFimDeSemana,
+  somarDias,
+} from "../_shared/prazos.ts";
 import { chatWith, type Credencial } from "../_shared/ia-providers.ts";
 import { abrirCredencial, carregarIntegracao, type IntegracaoIA, registroDeUso } from "../_shared/ia-integracao.ts";
 import { ehProcurador, lerProcuradorEscolhido, lerProcuradoresCadastrados, nomesDeProcurador } from "../_shared/inss-procurador.ts";
@@ -63,31 +70,17 @@ const GMAIL_CLIENT_SECRET = Deno.env.get("GMAIL_CLIENT_SECRET") ?? "";
 const DEFAULT_LABEL = Deno.env.get("GMAIL_LABEL") ?? "inss-agent";
 const NAIRA_EMAIL_DEFAULT = "nairaromerovian@gmail.com";
 
-// Prazo do parceiro (regra da casa: fatal − 3, fim do dia BRT) com o MESMO
-// tratamento de fim de semana do front (prazoParceiroDoFatal em
-// src/lib/agenda/helpers.ts): caindo em sáb/dom, RECUA pra sexta — empurrar
-// pra frente comeria a folga que o −3 existe pra garantir. Sem isto, a mesma
-// exigência ganhava prazo de domingo por aqui e de sexta pelo formulário.
-function prazoParceiroBrasiliaISO(diasAFrente: number, ancoraISO?: string | null): string {
-  // Âncora = data do E-MAIL, não a do processamento (card #315). Se o robô
-  // roda dois dias depois (fila parada, bug, fim de semana), o prazo do
-  // parceiro continua contado do dia em que a exigência saiu.
-  const base = ancoraISO ? new Date(ancoraISO) : new Date();
-  const inicio = Number.isNaN(base.getTime()) ? Date.now() : base.getTime();
-  const alvo = new Date(inicio + diasAFrente * 86400_000);
-  const fmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  // Meio-dia -03:00 pra ler o dia-da-semana do calendário de Brasília sem
-  // risco de borda de fuso.
-  const d = new Date(`${fmt.format(alvo)}T12:00:00-03:00`);
-  const dow = d.getUTCDay(); // 12h BRT = 15h UTC — mesmo dia nos dois fusos
-  if (dow === 6) d.setUTCDate(d.getUTCDate() - 1);
-  else if (dow === 0) d.setUTCDate(d.getUTCDate() - 2);
-  return new Date(`${fmt.format(d)}T23:59:59-03:00`).toISOString();
+// As contas de prazo (próximo dia útil, fatal menos 1, fim de semana) moram em
+// _shared/prazos.ts. Aqui só se transforma o DIA em instante de Brasília.
+const DIA_MS = 86400_000;
+/** Fim do dia (23:59:59 de Brasília) de um dia "aaaa-mm-dd". */
+function fimDoDiaBrasilia(dia: string): string {
+  return new Date(`${dia}T23:59:59-03:00`).toISOString();
+}
+/** O instante `iso` levado para o dia `dia`, no mesmo horário. */
+function noDia(iso: string, diaDe: string, dia: string): string {
+  const dias = Math.round((Date.parse(`${dia}T00:00:00Z`) - Date.parse(`${diaDe}T00:00:00Z`)) / DIA_MS);
+  return new Date(new Date(iso).getTime() + dias * DIA_MS).toISOString();
 }
 
 const corsHeaders = {
@@ -1055,11 +1048,15 @@ async function processarMensagem(
     ? new Date(msg.date ? new Date(msg.date).getTime() : Date.now())
         .toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })
     : null;
-  // Exigência INSS: fatal = hoje + 30 (o mesmo do item FATAL). Vai no metadata
+  // A contagem começa no PRÓXIMO DIA ÚTIL depois do andamento do INSS (regra do
+  // escritório, _shared/prazos.ts): e-mail de sexta conta da segunda.
+  const diaDoEmail = new Date(dataDoEmail).toLocaleDateString("en-CA", {
+    timeZone: "America/Sao_Paulo",
+  });
+  // Exigência INSS: fatal = 30 dias (o mesmo do item FATAL). Vai no metadata
   // para o "Aguardando documentos" ganhar o teto fatal − 3 no banco (#397).
   const prazoFatalEm = templateFinal === "exigencia"
-    ? new Date(Date.now() + 30 * 86400_000)
-        .toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })
+    ? fatalEmDiasCorridos(diaDoEmail, 30)
     : null;
   if (templateFinal === "indeferido" && match.processo_admin_id && campos.nb) {
     const { error: errNb } = await sb
@@ -1149,7 +1146,10 @@ async function processarMensagem(
           // o prazo conta da data do E-MAIL (#315) — se a fila atrasa, o prazo
           // do parceiro continua sendo o que o INSS considera — e o requerimento
           // casado pelo protocolo decide a coluna do kanban do parceiro (#357).
-          prazo_at: prazoParceiroBrasiliaISO(27, dataDoEmail),
+          // regra da casa: o parceiro vê o fatal menos 3 (fim de semana recua)
+          prazo_at: fimDoDiaBrasilia(
+            recuaFimDeSemana(somarDias(fatalEmDiasCorridos(diaDoEmail, 30), -3)),
+          ),
           processo_admin_id: match.processo_admin_id,
         });
       if (errSolic) {
@@ -1170,9 +1170,15 @@ async function processarMensagem(
     } else if (typeof item.offset_dias === "number") {
       // #315: era Date.now() — prazo contado do processamento. Agora conta do
       // dia da decisão, que é o que o INSS considera.
-      dueAt = new Date(
-        new Date(dataDoEmail).getTime() + item.offset_dias * 86400_000,
-      ).toISOString();
+      // Prazo LEGAL (o item FATAL da exigência): o sistema trabalha com o
+      // fatal menos 1. Os demais são prazos internos do template: contam do
+      // próximo dia útil, sem tirar um dia.
+      const ehFatalLegal =
+        typeof (item as { meta?: { fatal_padrao_dias?: unknown } }).meta?.fatal_padrao_dias === "number";
+      const dia = ehFatalLegal
+        ? prazoLegalNoSistema(diaDoEmail, item.offset_dias)
+        : diaDoPrazo(diaDoEmail, item.offset_dias);
+      dueAt = noDia(dataDoEmail, diaDoEmail, dia);
     }
 
     const titulo = substituir(item.titulo, campos);

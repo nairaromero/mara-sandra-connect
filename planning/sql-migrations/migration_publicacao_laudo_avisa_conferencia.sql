@@ -1,0 +1,13 @@
+-- SUBSTITUÍDA por migration_publicacao_laudo_v2.sql (30/11/2026) — nada a executar.
+--
+-- Esta migration definia `private.publicacao_fala_do_laudo` e a primeira versão
+-- do bloco do laudo em `tg_publicacao_acionavel_cria_tarefa`. A revisão do lote
+-- mostrou três defeitos (publicação do segundo laudo ficava sem tarefa de prazo;
+-- com duas perícias no processo, as duas conferências eram avisadas; o texto
+-- não reconhecia as redações mais comuns), corrigidos na v2, que define as duas
+-- funções por inteiro.
+--
+-- O arquivo fica vazio de propósito: reexecutá-lo voltaria a função do gatilho
+-- para a versão com defeito, em silêncio. Continua existindo porque já está no
+-- registro de migrations do staging.
+select 1;

@@ -1,0 +1,13 @@
+-- SUBSTITUÍDA por migration_pericia_vinculo_evento.sql (30/11/2026) — nada a executar.
+--
+-- Esta migration criava `concluir_pericia_da_tarefa(tarefa, evento)` e
+-- `reancorar_tarefa_do_evento(evento, tarefa, prazo)`, para a consequência de
+-- uma ação alcançar a linha de outra pessoa (o Assistente tem alcance
+-- "atribuídos"). A decisão continua valendo; as funções é que eram largas
+-- demais — aceitavam qualquer compromisso, qualquer tarefa como "chave" e o
+-- prazo que a tela mandasse. A migration do vínculo recria as duas, presas ao
+-- evento a que a tarefa está ligada, e apaga estas assinaturas.
+--
+-- O arquivo fica vazio de propósito: reexecutá-lo recriaria as funções largas.
+-- Continua existindo porque já está no registro de migrations do staging.
+select 1;

@@ -27,6 +27,9 @@ export async function buscarEventoMesmoDia(
     .select("id, start_at")
     .eq("caso_id", casoId)
     .eq("tipo", tipo)
+    // Só o que ainda está marcado: perícia já dada por realizada naquele dia
+    // não é "já tem perícia marcada" (Naira, 30/11/2026).
+    .is("concluido_em", null)
     .gte("start_at", deLocalBR(inicio).toISOString())
     .lt("start_at", deLocalBR(fim).toISOString())
     .limit(1);
@@ -141,7 +144,77 @@ export async function atualizarEvento(input: AtualizarEventoInput): Promise<Agen
   return data as AgendaEventoRow;
 }
 
-export async function excluirEvento(id: string): Promise<void> {
-  const { error } = await supabase.from("agenda_eventos").delete().eq("id", id);
+/**
+ * Exclui um compromisso. Perícia e audiência só saem COM MOTIVO, como tarefa
+ * (o banco recusa o DELETE direto): a função registra no caso, leva junto as
+ * tarefas abertas ligadas ao compromisso e devolve quantas foram.
+ * Os outros tipos seguem o DELETE simples.
+ */
+export async function excluirEvento(
+  evento: { id: string; tipo: AgendaTipo },
+  motivo?: string,
+): Promise<number> {
+  if (evento.tipo === "pericia" || evento.tipo === "audiencia") {
+    const { data, error } = await supabase.rpc("excluir_evento_com_motivo", {
+      p_evento_id: evento.id,
+      p_motivo: motivo ?? "",
+    });
+    if (error) throw error;
+    return typeof data === "number" ? data : 0;
+  }
+  const { error } = await supabase.from("agenda_eventos").delete().eq("id", evento.id);
   if (error) throw error;
+  return 0;
+}
+
+/** Dá o evento por realizado (ou reabre). Não apaga nem move: grava quem e quando. */
+export async function marcarConclusaoEvento(
+  id: string,
+  concluir: boolean,
+  usuarioId: string | null,
+): Promise<void> {
+  const { error } = await supabase
+    .from("agenda_eventos")
+    .update({
+      concluido_em: concluir ? new Date().toISOString() : null,
+      concluido_por: concluir ? usuarioId : null,
+    })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+/**
+ * Perícia se conclui pela TAREFA dela (#332): quando a equipe responde se o
+ * cliente compareceu, o agendamento daquela perícia está encerrado e sai dos
+ * ativos do caso. É o banco que decide QUAL: só o evento a que a tarefa está
+ * ligada (`metadata.evento_id`) — nunca "a única aberta". Pela função, e não
+ * por update direto: a perícia pode estar no nome de outra pessoa, e quem tem
+ * alcance "atribuídos" seria recusado em silêncio.
+ * Perícia que ainda não aconteceu só encerra com `justificativa`.
+ */
+export type ResultadoConclusaoPericia = "concluida" | "ja_concluida" | "sem_pericia";
+
+export async function concluirPericiaDaTarefa(
+  tarefaId: string,
+  justificativa?: string | null,
+): Promise<ResultadoConclusaoPericia> {
+  const { data, error } = await supabase.rpc("concluir_pericia_da_tarefa", {
+    p_tarefa_id: tarefaId,
+    p_justificativa: justificativa ?? null,
+  });
+  if (error) throw error;
+  return data as ResultadoConclusaoPericia;
+}
+
+/**
+ * O compromisso foi REMARCADO: as tarefas abertas ligadas a ele vão junto.
+ * Uma chamada só; o banco acha as tarefas pelo vínculo e calcula o prazo novo
+ * (`private.prazo_ancorado`). Devolve quantas tiveram o prazo alterado.
+ */
+export async function reancorarTarefasDoEvento(eventoId: string): Promise<number> {
+  const { data, error } = await supabase.rpc("reancorar_tarefas_do_evento", {
+    p_evento_id: eventoId,
+  });
+  if (error) throw error;
+  return typeof data === "number" ? data : 0;
 }

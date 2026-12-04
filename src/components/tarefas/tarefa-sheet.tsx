@@ -2,7 +2,7 @@
 // (Minhas hoje) e na tab Tarefas do caso. "Aplicar template" só aparece
 // quando há caso selecionado.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Loader2, Trash2, ExternalLink, AlarmClock } from "lucide-react";
@@ -43,7 +43,10 @@ import {
   mesmoNome,
   subirComprovanteDocumento,
   type CamposComprovante,
+  NaoEAgendamento,
 } from "@/lib/agenda/comprovante";
+import { CampoComprovante } from "@/components/agenda/campo-comprovante";
+import { prazoEmDiasNesteHorario } from "@/lib/tarefas/prazo-em-dias";
 import { AvisoParceiroEvento } from "@/components/agenda/aviso-parceiro-evento";
 import {
   PRIORIDADE_LABEL,
@@ -51,6 +54,8 @@ import {
   STATUS_ORDEM,
   TIPO_LABEL,
   templateTemAgenda,
+  templateCabeNoProcesso,
+  ROTULO_NATUREZA,
   type ProcessoDoCasoOpcao,
   type TarefaComJoins,
   type TarefaStatus,
@@ -61,6 +66,7 @@ import { buscarEventoMesmoDia, criarEvento } from "@/lib/agenda/queries";
 import {
   SEM_PROCESSO,
   ehTokenJudicial,
+  naturezaDoToken,
   processoDoToken,
   tokenDoProcesso,
   type ProcessoDoItem,
@@ -113,6 +119,7 @@ import { chaveDiaBR, dataHoraBR, horaBR, hojeChaveBR } from "@/lib/fuso"
 import { useDestaque } from "@/lib/destaque/destaque-context";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
+import { periciaEhJudicial } from "@/lib/tarefas/pericia";
 import { usePodeAcao } from "@/components/acao-protegida";
 import {
   ETAPA_LABEL,
@@ -122,6 +129,7 @@ import {
   relogioDoProcesso,
   mensagemTrava,
   recuaFimDeSemana,
+  fatalEmDiasCorridos,
   relogioEtapasPrevistas,
   somarDias,
   relogioDaTarefa,
@@ -231,6 +239,16 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
   // data/local/protocolo/endereço; no salvar, o arquivo sobe pros Documentos
   // do caso seguindo a numeração dos arquivos existentes ("26 - …").
   const [comprovanteFile, setComprovanteFile] = useState<File | null>(null);
+  // Muda a cada arquivo que NÃO ficou anexado: zera o seletor de arquivo.
+  const [versaoComprovante, setVersaoComprovante] = useState(0);
+  function removerComprovante() {
+    setComprovanteFile(null);
+    setComprovanteDivergente(null);
+    setVersaoComprovante((v) => v + 1);
+    toast.info("Comprovante removido — ele não vai para os Documentos do caso.", {
+      description: "Os campos que ele preencheu continuam como estão: confira antes de salvar.",
+    });
+  }
   const [extraindoComprovante, setExtraindoComprovante] = useState(false);
   const [avisoProtocolo, setAvisoProtocolo] = useState<string>("");
   const [avisoEndereco, setAvisoEndereco] = useState<string>("");
@@ -293,6 +311,10 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
         toast.success("Publicação lida — confira os campos preenchidos.");
       }
     } catch (e) {
+      if (e instanceof NaoEAgendamento) {
+        toast.error("Não é uma publicação de agendamento", { description: e.message });
+        return;
+      }
       console.error("extrair publicação falhou:", e);
       toast.error("Falha ao ler a publicação. Preencha os campos na mão.");
     } finally {
@@ -305,10 +327,14 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
     // pessoa" não teria com o que comparar (review #3).
     if (!ctxCaso?.cliente_nome) {
       toast.error("Os dados do caso ainda estão carregando — tente de novo em instantes.");
+      setVersaoComprovante((v) => v + 1);
       return;
     }
     setExtraindoComprovante(true);
     setComprovanteDivergente(null);
+    // Recusado, ilegível ou com erro: o arquivo não fica — e o campo não pode
+    // continuar mostrando o nome dele como se estivesse anexado.
+    let ficou = false;
     try {
       const campos = await extrairComprovante(file);
       if (!campos) {
@@ -323,18 +349,25 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
           file,
           requerente: campos.requerente ?? "",
         });
+        ficou = true;
         return;
       }
       aplicarComprovante(campos, file);
+      ficou = true;
       // Comprovante velho: perícia com data já passada some da lista de
       // Ativos e parece que o agendamento "não funcionou".
       if (!avisarSeDataPassada(campos)) {
         toast.success("Comprovante lido — confira os campos preenchidos.");
       }
     } catch (e) {
+      if (e instanceof NaoEAgendamento) {
+        toast.error("Não é um comprovante de agendamento", { description: e.message });
+        return;
+      }
       console.error("extrair comprovante falhou:", e);
       toast.error("Falha ao ler o comprovante. Preencha os campos na mão.");
     } finally {
+      if (!ficou) setVersaoComprovante((v) => v + 1);
       setExtraindoComprovante(false);
     }
   }
@@ -409,6 +442,35 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
 
   // Templates em que a data da tarefa principal é AUTOMÁTICA (#397): o campo
   // Data some e o form mostra a data que o sistema vai usar.
+  // Template só cabe no processo da natureza dele: quem manda é o processo.
+  const naturezaProcesso = naturezaDoToken(processoToken);
+  const templatesDoProcesso = useMemo(
+    () => templates.filter((t) => templateCabeNoProcesso(t, naturezaProcesso)),
+    [templates, naturezaProcesso],
+  );
+  const templatesFora = templates.length - templatesDoProcesso.length;
+  // Trocou o processo e o template escolhido não cabe mais: sai, com aviso.
+  useEffect(() => {
+    if (!templateSelecionado) return;
+    const t = templates.find((x) => x.nome === templateSelecionado);
+    if (!t || templateCabeNoProcesso(t, naturezaProcesso)) return;
+    // Sai o template E o que ele preencheu: senão sobrava título, descrição e
+    // tipo de "Perícia INSS" num processo judicial, prontos para salvar.
+    setTemplateSelecionado("");
+    setTitulo("");
+    setDescricao("");
+    setTipo("interna");
+    setPrioridade(3);
+    setDueDate("");
+    setLocal("");
+    setComprovanteFile(null);
+    setComprovanteDivergente(null);
+    setVersaoComprovante((v) => v + 1);
+    toast.info(
+      `O template "${t.rotulo ?? t.nome}" não cabe em processo ${ROTULO_NATUREZA[naturezaProcesso!]}. O que ele tinha preenchido foi limpo.`,
+    );
+  }, [naturezaProcesso, templateSelecionado, templates]);
+
   const tplSel = templateSelecionado
     ? templates.find((t) => t.nome === templateSelecionado) ?? null
     : null;
@@ -489,7 +551,8 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
   // INSS já vem com hoje + 30, editável se o INSS der menos.
   useEffect(() => {
     if (editando) return;
-    setPrazoFatal(fatalPadraoDias ? somarDias(hojeChaveBR(), fatalPadraoDias) : "");
+    // Conta do próximo dia útil: exigência que chega na sexta começa na segunda.
+    setPrazoFatal(fatalPadraoDias ? fatalEmDiasCorridos(hojeChaveBR(), fatalPadraoDias) : "");
     setPrazoDias("");
     setPrazoDiasCustom("");
   }, [editando, templateSelecionado, fatalPadraoDias]);
@@ -515,7 +578,10 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
   useEffect(() => {
     if (!avisoAplicavel || avisoEditado || !ctxCaso) return;
     const natureza: "admin" | "judicial" =
-      templateSelecionado === "pericia_judicial" || ehTokenJudicial(processoToken)
+      periciaEhJudicial({
+        emProcessoJudicial: ehTokenJudicial(processoToken),
+        template: templateSelecionado,
+      })
         ? "judicial"
         : "admin";
     let cancelado = false;
@@ -648,8 +714,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
         setDueDate("");
         setLocal("");
       } else if (typeof main.offset_dias === "number") {
-        const dt = new Date(Date.now() + main.offset_dias * 86400_000);
-        setDueDate(inputDateTimeValueFromIso(dt.toISOString()));
+        setDueDate(inputDateTimeValueFromIso(prazoEmDiasNesteHorario(main.offset_dias)));
       } else {
         setDueDate("");
       }
@@ -749,6 +814,11 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
   /** O que o form mostra no lugar do campo Data quando a data é automática. */
   function textoDataAutomatica(): string {
     const amanha = somarDias(hojeChaveBR(), 1);
+    // "Vence amanhã" = o primeiro dia da contagem, que é o próximo dia útil:
+    // na sexta (e no fim de semana), segunda.
+    const vence = fatalEmDiasCorridos(hojeChaveBR(), 1);
+    const venceJanela =
+      "Vence " + (vence === amanha ? "amanhã" : "segunda") + " (" + dataBR(vence) + ")";
     if (soAndamentosSel) return "Este template só registra andamento no caso — não cria tarefa.";
     if (metaMainSel.analise_indeferimento === true) {
       if (!dataIndeferimento) {
@@ -763,15 +833,15 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
     }
     if (metaMainSel.analise_deferimento === true) {
       return (
-        "Vence amanhã (" + dataBR(amanha) + "). Pode ser adiada até " +
-        dataBR(recuaFimDeSemana(somarDias(hojeChaveBR(), 10))) +
+        venceJanela + ". Pode ser adiada até " +
+        dataBR(recuaFimDeSemana(fatalEmDiasCorridos(hojeChaveBR(), 10))) +
         "; depois, decida: está tudo certo ou entrar com revisão."
       );
     }
     if (metaMainSel.aguardando_exigencia === true) {
       const teto = prazoFatal ? recuaFimDeSemana(somarDias(prazoFatal, -3)) : null;
       return (
-        "Vence amanhã (" + dataBR(amanha) + "). Pode ser adiada até " +
+        venceJanela + ". Pode ser adiada até " +
         (teto ? dataBR(teto) : "3 dias antes do fatal") +
         " — o prazo do parceiro. Depois, decida se pede dilação."
       );
@@ -861,6 +931,19 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
     setSalvando(true);
     try {
       const due_at = dueCalculado;
+      // Prazo não cai em fim de semana — quem decide é o BANCO, na gravação
+      // (uma regra só). A tela compara o que mandou com o que voltou e avisa.
+      const avisarSeOPrazoMudou = (gravado: string | null | undefined) => {
+        if (!due_at || !gravado) return;
+        if (new Date(gravado).getTime() !== new Date(due_at).getTime()) {
+          toast.info(`O prazo caía no fim de semana: ficou para ${dataBR(gravado)}.`);
+        }
+      };
+      // Ao editar, o prazo só vai no pedido se a pessoa MEXEU na data. Senão,
+      // corrigir o título de uma tarefa atrasada reenviava o prazo (com os
+      // segundos arredondados) e a data dela mudava sozinha.
+      const prazoMudou =
+        !tarefa || inputDateTimeValueFromIso(tarefa.due_at) !== (dueDate ?? "");
       const proc = parseProcesso();
       if (editando && tarefa) {
         if (statusEfetivo === "feito" && tarefa.status !== "feito") {
@@ -873,7 +956,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
             return false;
           }
         }
-        await atualizarTarefa({
+        const atualizada = await atualizarTarefa({
           id: tarefa.id,
           patch: {
             titulo: titulo.trim(),
@@ -883,7 +966,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
             status: statusEfetivo,
             caso_id: casoId,
             responsavel_id: responsavelId,
-            due_at,
+            ...(prazoMudou ? { due_at } : {}),
             processo_admin_id: proc.processo_admin_id,
             processo_judicial_id: proc.processo_judicial_id,
             // Preserva o metadata e grava a flag da agenda quando e pericia.
@@ -897,6 +980,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
               : {}),
           },
         });
+        if (prazoMudou) avisarSeOPrazoMudou(atualizada.due_at);
         // Registra o adiamento do prazo fatal como andamento INTERNO: fica
         // gravado por que não foi cumprido, sem expor isso ao parceiro.
         if (justificativa && tarefa.caso_id) {
@@ -1021,6 +1105,8 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
 
         // ============== MAIN ==============
         let agendaStart: Date | null = null;
+        // O compromisso criado pelo template: vai gravado nas tarefas dele.
+        let eventoIdCriado: string | null = null;
         if (agendaItem) {
           // Form values criam o agenda_evento.
           if (!dueDate) {
@@ -1085,6 +1171,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
             ...(enviaAviso ? { metadata: { aviso_direto: true } } : {}),
           });
           marcarDestaque(novoEvento.id);
+          eventoIdCriado = novoEvento.id;
 
           if (enviaAviso && casoId) {
             try {
@@ -1163,6 +1250,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
             metadata: Object.keys(metaCriacao).length > 0 ? metaCriacao : undefined,
           });
           marcarDestaque(novaTarefa.id);
+          avisarSeOPrazoMudou(novaTarefa.due_at);
         }
 
         // ============== EXTRAS (todos itens que não foram o main) ==============
@@ -1305,7 +1393,8 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
               ancora === "prazo_fatal"
                 ? dueAtDoPrazoFatal(prazoFatal, item.offset_dias)
                 : typeof item.meta?.fatal_padrao_dias === "number" && prazoFatal
-                  ? dueAtDoPrazoFatal(prazoFatal, 0)
+                  ? // prazo LEGAL: o sistema trabalha com o fatal menos 1
+                    dueAtDoPrazoFatal(prazoFatal, -1)
                 : ancora === "agenda" || ancora === "sexta_antes_agenda"
                   ? calcularDueAtRelativo(ancora, agendaStart, item.offset_dias)
                   : calcularDueAtRelativo("hoje", null, item.offset_dias);
@@ -1327,6 +1416,12 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
                 template_item_index: i,
                 aplicado_manualmente: true,
                 ancora_prazo: ancora,
+                // O compromisso que ancorou a tarefa e o offset dela: é o que
+                // deixa a tarefa acompanhar se a perícia for remarcada.
+                ...(eventoIdCriado ? { evento_id: eventoIdCriado } : {}),
+                ...(typeof item.offset_dias === "number"
+                  ? { ancora_offset_dias: item.offset_dias }
+                  : {}),
                 // Data da perícia gravada NA TAREFA, não só no evento da
                 // agenda. O escalonamento (ouvidoria 30d / peticionar 60d /
                 // ajuizar 90d) conta daqui — se dependesse do evento, bastava
@@ -1620,7 +1715,7 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
     // O item mostra o resumo do template em cinza; a BUSCA procura no
     // `label`, que é texto puro — procurar dentro de JSX não funciona, e
     // rótulo que some da busca é item que a pessoa não acha.
-    ...templates.map((t) => {
+    ...templatesDoProcesso.map((t) => {
       const tarefasN = t.itens.filter((i) => !i.destino || i.destino === "tarefa").length;
       const andamentosN = t.itens.filter((i) => i.destino === "andamento").length;
       const solicN = t.itens.filter((i) => i.destino === "solicitacao_documento").length;
@@ -1644,6 +1739,12 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
   ]}
   placeholder="Escolha um template"
 />
+              {templatesFora > 0 && naturezaProcesso && (
+                <p className="text-xs text-muted-foreground">
+                  {templatesFora === 1 ? "1 template não aparece" : `${templatesFora} templates não aparecem`}{" "}
+                  porque o processo escolhido é {ROTULO_NATUREZA[naturezaProcesso]}.
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 {templateSelecionado ? (
                   templateAgenda ? (
@@ -1691,16 +1792,14 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
                 <Label htmlFor="t-comprovante">
                   Comprovante do agendamento (PDF/foto) ou publicação
                 </Label>
-                <Input
-                  id="t-comprovante"
-                  type="file"
-                  accept="application/pdf,image/*"
-                  disabled={extraindoComprovante}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) lerComprovante(f);
-                  }}
-                />
+                <CampoComprovante
+                id="t-comprovante"
+                arquivo={comprovanteFile}
+                lendo={extraindoComprovante}
+                versao={versaoComprovante}
+                onEscolher={lerComprovante}
+                onRemover={removerComprovante}
+              />
                 <p className="text-xs text-muted-foreground">
                   {extraindoComprovante ? (
                     <span className="inline-flex items-center gap-1">
@@ -1783,7 +1882,10 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        onClick={() => setComprovanteDivergente(null)}
+                        onClick={() => {
+                          setComprovanteDivergente(null);
+                          setVersaoComprovante((v) => v + 1);
+                        }}
                       >
                         Descartar arquivo
                       </Button>

@@ -21,7 +21,10 @@ import {
   mesmoNome,
   subirComprovanteDocumento,
   type CamposComprovante,
+  NaoEAgendamento,
 } from "@/lib/agenda/comprovante";
+import { CampoComprovante } from "@/components/agenda/campo-comprovante";
+import { JustificarDialog } from "@/components/justificar-dialog";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,9 +46,16 @@ import {
   buscarEventoMesmoDia,
   criarEvento,
   excluirEvento,
+  marcarConclusaoEvento,
+  reancorarTarefasDoEvento,
 } from "@/lib/agenda/queries";
 import { type AgendaEventoComJoins, type AgendaTipo, TIPO_LABEL } from "@/lib/agenda/types";
-import { ehTokenJudicial, processoDoToken, tokenDoProcesso } from "@/lib/processos/token";
+import {
+  ehTokenJudicial,
+  naturezaDoToken,
+  processoDoToken,
+  tokenDoProcesso,
+} from "@/lib/processos/token";
 import { calcularDueAtRelativo } from "@/lib/agenda/helpers";
 import {
   comoLocalBR,
@@ -59,6 +69,7 @@ import {
 } from "@/lib/fuso";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
+import { periciaEhJudicial } from "@/lib/tarefas/pericia";
 import { usePodeAcao } from "@/components/acao-protegida";
 import {
   criarTarefa,
@@ -77,6 +88,8 @@ import {
 import { AvisoParceiroEvento } from "@/components/agenda/aviso-parceiro-evento";
 import {
   templateTemAgenda,
+  templateCabeNoProcesso,
+  ROTULO_NATUREZA,
   type ProcessoDoCasoOpcao,
   type TarefaTemplateRow,
   type TarefaTipo,
@@ -172,7 +185,18 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
   // Comprovante de agendamento (mesma mecânica do TarefaSheet): IA preenche
   // data/local/protocolo/endereço; nome divergente BLOQUEIA; o arquivo sobe
   // pros Documentos do caso no salvar.
+  const [pedindoMotivoExclusao, setPedindoMotivoExclusao] = useState(false);
   const [comprovanteFile, setComprovanteFile] = useState<File | null>(null);
+  // Muda a cada arquivo que NÃO ficou anexado: zera o seletor de arquivo.
+  const [versaoComprovante, setVersaoComprovante] = useState(0);
+  function removerComprovante() {
+    setComprovanteFile(null);
+    setComprovanteDivergente(null);
+    setVersaoComprovante((v) => v + 1);
+    toast.info("Comprovante removido — ele não vai para os Documentos do caso.", {
+      description: "Os campos que ele preencheu continuam como estão: confira antes de salvar.",
+    });
+  }
   const [extraindoComprovante, setExtraindoComprovante] = useState(false);
   const [comprovanteDivergente, setComprovanteDivergente] = useState<{
     campos: CamposComprovante;
@@ -239,6 +263,10 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
         toast.success("Publicação lida — confira os campos preenchidos.");
       }
     } catch (e) {
+      if (e instanceof NaoEAgendamento) {
+        toast.error("Não é uma publicação de agendamento", { description: e.message });
+        return;
+      }
       console.error("extrair publicação falhou:", e);
       toast.error("Falha ao ler a publicação. Preencha os campos na mão.");
     } finally {
@@ -249,10 +277,14 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
   async function lerComprovante(file: File) {
     if (!ctxCaso?.cliente_nome) {
       toast.error("Os dados do caso ainda estão carregando — tente de novo em instantes.");
+      setVersaoComprovante((v) => v + 1);
       return;
     }
     setExtraindoComprovante(true);
     setComprovanteDivergente(null);
+    // Recusado, ilegível ou com erro: o arquivo não fica — e o campo não pode
+    // continuar mostrando o nome dele como se estivesse anexado.
+    let ficou = false;
     try {
       const campos = await extrairComprovante(file);
       if (!campos) {
@@ -261,16 +293,23 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
       }
       if (!mesmoNome(campos.requerente, ctxCaso?.cliente_nome)) {
         setComprovanteDivergente({ campos, file, requerente: campos.requerente ?? "" });
+        ficou = true;
         return;
       }
       aplicarComprovante(campos, file);
+      ficou = true;
       if (!avisarSeDataPassada(campos)) {
         toast.success("Comprovante lido — confira os campos preenchidos.");
       }
     } catch (e) {
+      if (e instanceof NaoEAgendamento) {
+        toast.error("Não é um comprovante de agendamento", { description: e.message });
+        return;
+      }
       console.error("extrair comprovante falhou:", e);
       toast.error("Falha ao ler o comprovante. Preencha os campos na mão.");
     } finally {
+      if (!ficou) setVersaoComprovante((v) => v + 1);
       setExtraindoComprovante(false);
     }
   }
@@ -302,7 +341,10 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
   useEffect(() => {
     if (!avisoAplicavel || avisoEditado || !ctxCaso) return;
     const natureza: "admin" | "judicial" =
-      templateSelecionado === "pericia_judicial" || ehTokenJudicial(processoToken)
+      periciaEhJudicial({
+        emProcessoJudicial: ehTokenJudicial(processoToken),
+        template: templateSelecionado,
+      })
         ? "judicial"
         : "admin";
     let cancelado = false;
@@ -331,11 +373,46 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
   // Com caso, oferece os templates de cliente; sem caso, só os que não
   // dependem de um (ausência). Assim a ausência é alcançável mesmo com
   // "Sem cliente" — antes o seletor inteiro sumia.
+  const naturezaProcesso = naturezaDoToken(processoToken);
   const templatesVisiveis = useMemo(() => {
     const temSemCaso = (t: TarefaTemplateRow) =>
       t.itens.some((i) => i.destino === "agenda" && i.sem_caso);
-    return templates.filter((t) => (casoId ? !temSemCaso(t) : temSemCaso(t)));
-  }, [templates, casoId]);
+    // E só os que cabem no processo escolhido: template de uma natureza não
+    // entra em processo da outra (quem manda é o processo).
+    return templates.filter(
+      (t) =>
+        (casoId ? !temSemCaso(t) : temSemCaso(t)) &&
+        templateCabeNoProcesso(t, naturezaProcesso),
+    );
+  }, [templates, casoId, naturezaProcesso]);
+
+  // Trocou o processo e o template escolhido não cabe mais: sai, com aviso.
+  useEffect(() => {
+    if (!templateSelecionado) return;
+    const t = templates.find((x) => x.nome === templateSelecionado);
+    if (!t || templateCabeNoProcesso(t, naturezaProcesso)) return;
+    const doProcesso = ROTULO_NATUREZA[naturezaProcesso!];
+    // Existe UM template deste tipo que cabe no processo novo: entra no lugar,
+    // e o aviso conta o que aconteceu (antes dizia só que o antigo não cabia).
+    const cabem = templatesVisiveis.filter((o) =>
+      o.itens.some((i) => i.destino === "agenda" && i.tipo === tipo && !i.sem_caso),
+    );
+    if (cabem.length === 1) {
+      setTemplateSelecionado(cabem[0].nome);
+      toast.info(
+        `Trocado para o template "${cabem[0].rotulo ?? cabem[0].nome}", que é o de processo ${doProcesso}.`,
+      );
+      return;
+    }
+    // Senão sai — junto com o que ele tinha preenchido, para não sobrar título
+    // de perícia do INSS num processo judicial.
+    setTemplateSelecionado("");
+    setTitulo("");
+    setDescricao("");
+    toast.info(
+      `O template "${t.rotulo ?? t.nome}" não cabe em processo ${doProcesso}. O que ele tinha preenchido foi limpo.`,
+    );
+  }, [naturezaProcesso, templateSelecionado, templates, templatesVisiveis, tipo]);
 
   useEffect(() => {
     if (!aberto) return;
@@ -428,14 +505,16 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
     // escolhidos na mão — senão marcar "Interno" viraria "Ausência" em
     // qualquer evento interno.
     if (!casoId) return;
-    const doTipo = templates.filter((t) =>
+    // Entre os que cabem no processo escolhido: com o processo judicial
+    // marcado, "Perícia" já cai no template judicial (e vice-versa).
+    const doTipo = templatesVisiveis.filter((t) =>
       t.itens.some((i) => i.destino === "agenda" && i.tipo === tipo && !i.sem_caso),
     );
     // 2+ templates pro mesmo tipo = ambiguo; deixa a pessoa escolher.
     if (doTipo.length !== 1) return;
     if (templateSelecionado === doTipo[0].nome) return;
     setTemplateSelecionado(doTipo[0].nome);
-  }, [tipo, templates, editando]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tipo, templatesVisiveis, editando]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Selecionar template (modo criar): popula tipo/titulo/descricao do item
   // destino=agenda; usa duracao_min do template pra calcular end_at.
@@ -496,6 +575,35 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
     return processoDoToken(processoToken);
   }
 
+  // Perícia e audiência têm UMA data (pedido da Naira, 30/11/2026): o fim não
+  // aparece e acompanha o início, mantendo a duração que o compromisso já tem
+  // (a do template, 1h, ou a que foi gravada). Os outros tipos — reunião,
+  // atendimento, ausência de vários dias — seguem com início e fim.
+  const dataUnica = tipo === "pericia" || tipo === "audiencia";
+  useEffect(() => {
+    if (!dataUnica || editando || !startInput || !endInput) return;
+    const ini = new Date(inputDatetimeToIso(startInput)).getTime();
+    const fim = new Date(inputDatetimeToIso(endInput)).getTime();
+    // Veio de um tipo com início e fim (ausência de vários dias) e virou
+    // perícia: o fim some da tela, então volta para 1h depois do início.
+    if (Number.isNaN(ini) || Number.isNaN(fim) || fim <= ini || fim - ini > 12 * 3600_000) {
+      setEndInput(isoToInputDatetime(new Date(ini + 3600_000).toISOString()));
+    }
+  }, [dataUnica]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function trocarInicio(novo: string) {
+    if (dataUnica && novo) {
+      const ini = startInput ? new Date(inputDatetimeToIso(startInput)).getTime() : NaN;
+      const fim = endInput ? new Date(inputDatetimeToIso(endInput)).getTime() : NaN;
+      const duracao = fim > ini ? fim - ini : 3600_000;
+      const novoIni = new Date(inputDatetimeToIso(novo)).getTime();
+      if (!Number.isNaN(novoIni)) {
+        setEndInput(isoToInputDatetime(new Date(novoIni + duracao).toISOString()));
+      }
+    }
+    setStartInput(novo);
+  }
+
   // Perícia/audiência com frente cadastrada no caso: processo obrigatório.
   const processoObrigatorio =
     (tipo === "pericia" || tipo === "audiencia") && !!casoId && processosDoCaso.length > 0;
@@ -506,7 +614,7 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
       return;
     }
     if (!startInput || !endInput) {
-      toast.error("Início e fim são obrigatórios.");
+      toast.error(dataUnica ? "A data é obrigatória." : "Início e fim são obrigatórios.");
       return;
     }
     const startIso = inputDatetimeToIso(startInput);
@@ -552,7 +660,24 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
             processo_judicial_id: proc.processo_judicial_id,
           },
         });
-        toast.success("Evento atualizado.");
+        // Remarcou: as tarefas que acompanham o compromisso vão junto. Não
+        // desfaz a edição se falhar — a pessoa fica sabendo e ajusta à mão.
+        let acompanharam = 0;
+        if (new Date(evento.start_at).getTime() !== new Date(startIso).getTime()) {
+          try {
+            acompanharam = await reancorarTarefasDoEvento(evento.id);
+          } catch (e) {
+            console.error("reancorar tarefas do evento:", e);
+            toast.warning("Evento atualizado, mas as tarefas dele ficaram com a data antiga", {
+              description: (e as { message?: string }).message ?? "",
+            });
+          }
+        }
+        toast.success(
+          acompanharam === 0
+            ? "Evento atualizado."
+            : `Evento atualizado. ${acompanharam} tarefa${acompanharam === 1 ? " acompanhou" : "s acompanharam"} a nova data.`,
+        );
       } else {
         // Comprovante de outra pessoa pendente de decisão: não deixa salvar.
         if (comprovanteDivergente) {
@@ -721,6 +846,12 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
                 template_aplicado: tpl.nome,
                 aplicado_via: "agenda_sheet",
                 ancora_prazo: ancora,
+                // O compromisso que ancorou a tarefa e o offset dela: é o que
+                // deixa a tarefa acompanhar se a perícia for remarcada.
+                evento_id: novoEvento.id,
+                ...(typeof item.offset_dias === "number"
+                  ? { ancora_offset_dias: item.offset_dias }
+                  : {}),
                 // Data do evento que ancorou a tarefa. O acompanhamento de
                 // pericia conta os 30/60/90 dias do escalonamento a partir
                 // daqui — sem isso o job diario nao teria referencia.
@@ -753,18 +884,14 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
   // riscado. Consertar o "guiche que ja foi mas nao saiu da agenda" era isso —
   // evento nao tinha como ser dado por realizado.
   async function alternarConclusao() {
-    if (!editando || !evento || concluiPelaTarefa) return;
+    if (!editando || !evento) return;
     const marcando = !evento.concluido_em;
+    // Perícia e audiência se CONCLUEM pela tarefa delas; daqui só se reabre
+    // (para desfazer um "Compareceu" dado na tarefa errada).
+    if (concluiPelaTarefa && marcando) return;
     setConcluindo(true);
     try {
-      const { error } = await supabase
-        .from("agenda_eventos")
-        .update({
-          concluido_em: marcando ? new Date().toISOString() : null,
-          concluido_por: marcando ? (usuario?.id ?? null) : null,
-        })
-        .eq("id", evento.id);
-      if (error) throw error;
+      await marcarConclusaoEvento(evento.id, marcando, usuario?.id ?? null);
       toast.success(marcando ? "Evento concluído." : "Evento reaberto.");
       onSaved();
       onClose();
@@ -776,13 +903,29 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
     }
   }
 
-  async function excluir() {
+  // Perícia e audiência não se excluem sem dizer por quê — o mesmo de excluir
+  // tarefa (Naira, 30/11/2026). O banco recusa sem motivo; aqui só se pergunta.
+  function pedirExclusao() {
     if (!editando || !evento) return;
+    if (concluiPelaTarefa) {
+      setPedindoMotivoExclusao(true);
+      return;
+    }
     if (!window.confirm("Excluir este evento?")) return;
+    void excluir();
+  }
+
+  async function excluir(motivo?: string) {
+    if (!editando || !evento) return;
     setExcluindo(true);
     try {
-      await excluirEvento(evento.id);
-      toast.success("Evento excluído.");
+      const tarefasJunto = await excluirEvento({ id: evento.id, tipo: evento.tipo }, motivo);
+      setPedindoMotivoExclusao(false);
+      toast.success(
+        tarefasJunto === 0
+          ? "Evento excluído."
+          : `Evento excluído. ${tarefasJunto} tarefa${tarefasJunto === 1 ? " dele foi excluída" : "s dele foram excluídas"} junto.`,
+      );
       onSaved();
       onClose();
     } catch (e) {
@@ -901,15 +1044,13 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
               <Label htmlFor="ag-comprovante">
                 Comprovante do agendamento (PDF/foto) ou publicação
               </Label>
-              <Input
+              <CampoComprovante
                 id="ag-comprovante"
-                type="file"
-                accept="application/pdf,image/*"
-                disabled={extraindoComprovante}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) lerComprovante(f);
-                }}
+                arquivo={comprovanteFile}
+                lendo={extraindoComprovante}
+                versao={versaoComprovante}
+                onEscolher={lerComprovante}
+                onRemover={removerComprovante}
               />
               <p className="text-xs text-muted-foreground">
                 {extraindoComprovante ? (
@@ -988,7 +1129,10 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
                       type="button"
                       size="sm"
                       variant="ghost"
-                      onClick={() => setComprovanteDivergente(null)}
+                      onClick={() => {
+                          setComprovanteDivergente(null);
+                          setVersaoComprovante((v) => v + 1);
+                        }}
                     >
                       Descartar arquivo
                     </Button>
@@ -1022,24 +1166,26 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="a-start">Início</Label>
+            <div className={"space-y-1.5" + (dataUnica ? " sm:col-span-2" : "")}>
+              <Label htmlFor="a-start">{dataUnica ? "Data e hora" : "Início"}</Label>
               <Input
                 id="a-start"
                 type="datetime-local"
                 value={startInput}
-                onChange={(e) => setStartInput(e.target.value)}
+                onChange={(e) => trocarInicio(e.target.value)}
               />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="a-end">Fim</Label>
-              <Input
-                id="a-end"
-                type="datetime-local"
-                value={endInput}
-                onChange={(e) => setEndInput(e.target.value)}
-              />
-            </div>
+            {!dataUnica && (
+              <div className="space-y-1.5">
+                <Label htmlFor="a-end">Fim</Label>
+                <Input
+                  id="a-end"
+                  type="datetime-local"
+                  value={endInput}
+                  onChange={(e) => setEndInput(e.target.value)}
+                />
+              </div>
+            )}
             <p className="text-xs text-muted-foreground sm:col-span-2">
               Horário de Brasília — é o que vai no aviso ao parceiro e ao cliente, não importa de
               onde você agenda.
@@ -1109,11 +1255,23 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
           )}
         </div>
 
+        <JustificarDialog
+          aberto={pedindoMotivoExclusao}
+          titulo={`Excluir ${evento?.tipo === "audiencia" ? "audiência" : "perícia"}`}
+          rotulo="Motivo da exclusão"
+          ajuda="O motivo fica nos andamentos do caso. As tarefas abertas ligadas a este compromisso são excluídas junto, com o mesmo motivo."
+          placeholder="Ex.: agendada em duplicidade; perícia cancelada pelo INSS"
+          rotuloConfirmar="Excluir"
+          destrutivo
+          confirmando={excluindo}
+          onFechar={() => setPedindoMotivoExclusao(false)}
+          onConfirmar={(motivo) => void excluir(motivo)}
+        />
         <SheetFooter className="gap-2 sm:gap-2">
           {editando && podeGerenciar && (
             <Button
               variant="ghost"
-              onClick={excluir}
+              onClick={pedirExclusao}
               disabled={excluindo || salvando}
               className="mr-auto text-destructive hover:text-destructive"
             >
@@ -1125,7 +1283,7 @@ export function AgendaSheet({ modo, onClose, onSaved }: Props) {
               Excluir
             </Button>
           )}
-          {editando && podeGerenciar && !concluiPelaTarefa && (
+          {editando && podeGerenciar && (!concluiPelaTarefa || !!evento?.concluido_em) && (
             <Button
               variant="outline"
               onClick={alternarConclusao}

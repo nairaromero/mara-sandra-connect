@@ -10,12 +10,23 @@ export function diaBR(n: number): string {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-/** Sábado/domingo recuam para a sexta (mesma regra do banco). */
-export function recua(dia: string): string {
-  const [y, m, d] = dia.split("-").map(Number);
-  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  const menos = dow === 6 ? 1 : dow === 0 ? 2 : 0;
-  return new Date(Date.UTC(y, m - 1, d - menos)).toISOString().slice(0, 10);
+// As contas de prazo NÃO são refeitas aqui: vêm do mesmo módulo puro que a
+// tela e as functions usam. Cópia em helper de teste é como a spec passa a
+// concordar consigo mesma em vez de com o sistema.
+export {
+  recuaFimDeSemana as recua,
+  fatalEmDiasCorridos as prazoDe,
+} from "../supabase/functions/_shared/prazos";
+import { recuaFimDeSemana as recua } from "../supabase/functions/_shared/prazos";
+
+/** Primeiro dia útil a partir de `min` dias à frente: { dias, iso do meio-dia de Brasília }. */
+export function diaUtilAFrente(min: number): { dias: number; iso: string } {
+  let dias = min;
+  for (;;) {
+    const dia = diaBR(dias);
+    if (recua(dia) === dia) return { dias, iso: `${dia}T12:00:00-03:00` };
+    dias++;
+  }
 }
 
 /** Dia de Brasília de um instante ISO. */

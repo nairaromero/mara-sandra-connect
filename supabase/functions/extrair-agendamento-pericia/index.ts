@@ -22,6 +22,7 @@ import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { abrirCredencial, carregarIntegracao, registroDeUso } from "../_shared/ia-integracao.ts";
 import { chatWith, mensagemDoErro, type Attachment } from "../_shared/ia-providers.ts";
 import { extrairJson } from "../_shared/documento-campos.ts";
+import { normalizarLeitura } from "../_shared/comprovante-agendamento.ts";
 import { exigirUsuario } from "../_shared/auth.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
@@ -51,9 +52,16 @@ const SYSTEM =
   "houver, em uma linha.\n" +
   "4. servico sem o prefixo 'AGENDAMENTO - ' (ex.: 'Pericia medica de " +
   "auxilio-acidente').\n" +
-  "5. requerente = nome completo do periciando como impresso.\n\n" +
+  "5. requerente = nome completo do periciando como impresso.\n" +
+  "6. eh_agendamento = true SOMENTE se o documento for um comprovante/protocolo " +
+  "de agendamento de pericia, ou uma intimacao/publicacao que marque pericia " +
+  "ou audiencia. Qualquer outra coisa — nota fiscal, recibo, fatura, boleto, " +
+  "documento pessoal, laudo, exame, contrato, texto sem agendamento — e " +
+  "eh_agendamento = false, e TODOS os outros campos ficam null: uma data ou um " +
+  "endereco impressos num documento que nao e agendamento NAO sao a data nem o " +
+  "local de uma pericia.\n\n" +
   "RESPONDA APENAS com JSON neste formato exato:\n" +
-  '{"data": "AAAA-MM-DD" | null, "hora": "HH:MM" | null, "local": string | null, ' +
+  '{"eh_agendamento": true | false, "data": "AAAA-MM-DD" | null, "hora": "HH:MM" | null, "local": string | null, ' +
   '"endereco": string | null, "protocolo": string | null, "servico": string | null, ' +
   '"requerente": string | null}';
 
@@ -150,7 +158,8 @@ serve(async (req) => {
         signal: AbortSignal.timeout(IA_TIMEOUT_MS),
       },
     );
-    const campos = extrairJson(res.text || "");
+    // Tipos conferidos aqui, antes de ir para a tela (_shared/comprovante-agendamento.ts).
+    const campos = normalizarLeitura(extrairJson(res.text || ""));
     if (!campos) {
       return jsonResponse({ campos: null, aviso: "nao consegui ler o documento" });
     }

@@ -25,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/lib/supabase";
 import { listarInternosAtivos } from "@/lib/tarefas/queries";
 import { aplicarTemplateProgramatico } from "@/lib/tarefas/aplicador";
-import { instanteBR, partesBR } from "@/lib/fuso";
+import { prazoEmDias } from "@/lib/tarefas/prazo-em-dias";
 import { useAuth } from "@/hooks/use-auth";
 import { useDestaque } from "@/lib/destaque/destaque-context";
 import type { TarefaComJoins } from "@/lib/tarefas/types";
@@ -37,11 +37,9 @@ interface Props {
   stopPropagation?: boolean;
 }
 
+/** Prazo interno em dias: a conta do escritório (src/lib/tarefas/prazo-em-dias.ts). */
 function dueDias(dias: number): string {
-  const p = partesBR(new Date());
-  return new Date(
-    instanteBR(p.ano, p.mes, p.dia, 9, 0).getTime() + dias * 86400_000,
-  ).toISOString();
+  return prazoEmDias(dias);
 }
 
 export function AnaliseCasoNovo({
