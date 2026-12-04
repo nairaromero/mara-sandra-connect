@@ -116,7 +116,7 @@ import { EtapaProvidenciarDocumento } from "@/components/tarefas/etapa-providenc
 import { EtapaCumprimentoExigencia } from "@/components/tarefas/etapa-cumprimento-exigencia";
 import { EtapaProtocoloRealizado } from "@/components/tarefas/etapa-protocolo-realizado";
 import { OrganizacaoDocumentos } from "@/components/tarefas/organizacao-documentos";
-import { chaveDiaBR, dataHoraBR, horaBR, hojeChaveBR } from "@/lib/fuso"
+import { chaveDiaBR, dataHoraBR, ehFimDeSemanaBR, horaBR, hojeChaveBR } from "@/lib/fuso"
 import { useDestaque } from "@/lib/destaque/destaque-context";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
@@ -1157,6 +1157,11 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
                   `Este cliente já tem ${rotuloEv} marcada neste dia (às ${hora}).`,
                 );
               }
+            }
+            if (ehFimDeSemanaBR(startIso)) {
+              avisos.push(
+                `A data do agendamento (${dataHoraBR(startIso)}) cai num FIM DE SEMANA (sábado ou domingo) — confira se está certa.`,
+              );
             }
             if (avisos.length > 0) {
               setAvisosAgenda(avisos);

@@ -106,6 +106,15 @@ export function hojeChaveBR(): string {
   return chaveDiaBR(new Date());
 }
 
+/** A data/instante cai num sábado ou domingo no calendário de Brasília?
+ *  (getUTCDay sobre a data de calendário — sem hora — dá o dia da semana em
+ *  Brasília sem o fuso do navegador atrapalhar.) */
+export function ehFimDeSemanaBR(iso: string | Date): boolean {
+  const p = partesBR(typeof iso === "string" ? new Date(iso) : iso);
+  const dow = new Date(Date.UTC(p.ano, p.mes - 1, p.dia)).getUTCDay();
+  return dow === 0 || dow === 6; // 0 = domingo, 6 = sábado
+}
+
 // Coluna `date` chega como "YYYY-MM-DD": é um dia de calendário, sem fuso.
 // new Date() leria isso como meia-noite UTC, que em Brasília é a véspera.
 const SO_DATA_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
