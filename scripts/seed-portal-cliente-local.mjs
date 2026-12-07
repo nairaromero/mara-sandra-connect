@@ -75,12 +75,13 @@ if (!jaUser) {
     senha_definida_em: agora, escritorio_ativo_id: ESC,
   }).eq("id", UID)).error);
 }
-const { data: jaMembro } = await admin.from("membros").select("id").eq("escritorio_id", ESC).eq("usuario_id", UID).maybeSingle();
-if (!jaMembro) {
-  falha("membro cliente", (await admin.from("membros").insert({
-    escritorio_id: ESC, usuario_id: UID, papel_id: papelCliente.id, status: "ativo",
-  })).error);
-}
+// O gatilho usuarios->membros pode ter criado o membro com papel padrão (advogado)
+// ao inserir usuarios.tipo='cliente'; o upsert força o papel cliente — que é a
+// fonte da verdade do RBAC. (A migration 08 corrige o gatilho para novos casos.)
+falha("membro cliente", (await admin.from("membros").upsert(
+  { escritorio_id: ESC, usuario_id: UID, papel_id: papelCliente.id, status: "ativo" },
+  { onConflict: "escritorio_id,usuario_id" },
+)).error);
 log(`conta ${EMAIL} (cliente no ${canario.nome})`);
 
 // 4. Registro de cliente ligado ao login + caso.
