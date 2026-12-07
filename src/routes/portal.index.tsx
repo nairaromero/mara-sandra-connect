@@ -38,6 +38,7 @@ interface Pericia {
   titulo: string | null;
   start_at: string | null;
   local: string | null;
+  tipo_evento: string | null;
   natureza: string | null;
 }
 interface Documento {
@@ -99,7 +100,7 @@ function PortalInicio() {
                 .limit(50),
               "andamentos",
             ),
-            lerLista<Pericia>(supabase.rpc("pericias_do_caso", { p_caso_id: caso.id }), "perícias"),
+            lerLista<Pericia>(supabase.rpc("compromissos_do_caso", { p_caso_id: caso.id }), "compromissos"),
             lerLista<Documento>(
               supabase
                 .from("documentos")
@@ -183,24 +184,31 @@ function PortalInicio() {
               </Badge>
             </CardHeader>
             <CardContent className="space-y-6">
-              {/* Próximas perícias */}
+              {/* Próximos compromissos (perícia e audiência) */}
               {pericias.length > 0 && (
                 <section className="space-y-2">
                   <h2 className="flex items-center gap-2 text-sm font-semibold">
-                    <CalendarClock className="h-4 w-4 text-primary" /> Próximas perícias
+                    <CalendarClock className="h-4 w-4 text-primary" /> Próximos compromissos
                   </h2>
                   <ul className="space-y-2">
-                    {pericias.map((p) => (
+                    {pericias.map((p) => {
+                      const ehAudiencia = p.tipo_evento === "audiencia";
+                      const rotulo = ehAudiencia ? "Audiência" : "Perícia";
+                      return (
                       <li key={`${p.fonte}-${p.id}`} className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">
-                        <div className="font-medium">{p.start_at ? dataHoraBR(p.start_at) : "Data a confirmar"}</div>
-                        <div className="text-muted-foreground">{p.titulo ?? "Perícia"}</div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="font-medium">{p.start_at ? dataHoraBR(p.start_at) : "Data a confirmar"}</div>
+                          <Badge variant="outline" className="shrink-0 text-[10px]">{rotulo}</Badge>
+                        </div>
+                        <div className="text-muted-foreground">{p.titulo ?? rotulo}</div>
                         {p.local && (
                           <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                             <MapPin className="h-3 w-3" /> {p.local}
                           </div>
                         )}
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 </section>
               )}
