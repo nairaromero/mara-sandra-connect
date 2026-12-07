@@ -13,8 +13,7 @@ as $function$
     select c.id
     from public.casos c
     where c.id = p_caso_id
-      and c.escritorio_id = (select private.escritorio_ativo())
-      and (public.is_interno() or c.parceiro_id = auth.uid() or public.caso_do_cliente(c.id))
+      and private.caso_acessivel_por_mim(c.id)
   )
   select 'admin'::text, pa.numero_requerimento
   from public.processos_admin pa

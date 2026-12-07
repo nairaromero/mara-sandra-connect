@@ -5,6 +5,9 @@
 -- caso_do_cliente(), que já confere escritório, titularidade e o módulo ligado.
 -- Reproduz o corpo vivo (pg_get_functiondef); muda só a linha do `acesso`.
 -- (Ao promover ao staging, partir do pg_get_functiondef de lá, como manda o CLAUDE.md.)
+-- NOTA: este corpo é SUBSTITUÍDO adiante no mesmo lote (migration 12), onde
+-- pericias_do_caso passa a DELEGAR para compromissos_do_caso (fonte única).
+-- Mantido aqui só para a função existir antes da 12; o acesso já usa o helper.
 create or replace function public.pericias_do_caso(p_caso_id uuid)
  returns table(fonte text, id uuid, caso_id uuid, titulo text, start_at timestamp with time zone, end_at timestamp with time zone, local text, natureza text)
  language sql stable security definer set search_path to 'public', 'pg_temp'
@@ -13,8 +16,7 @@ as $function$
     select c.id
     from public.casos c
     where c.id = p_caso_id
-      and c.escritorio_id = (select private.escritorio_ativo())
-      and (public.is_interno() or c.parceiro_id = auth.uid() or public.caso_do_cliente(c.id))
+      and private.caso_acessivel_por_mim(c.id)
   )
   select
     'evento'::text as fonte,

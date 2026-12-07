@@ -3,13 +3,13 @@
 // visivel_cliente), perícias (pericias_do_caso) e documentos compartilhados.
 // Somente leitura. Nada aqui decide acesso: isso é no banco.
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarClock, Download, FileText, Loader2, MapPin } from "lucide-react";
 import { clienteSemAceite } from "@shared/termos";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/supabase";
 import { lerLista } from "@/lib/leitura";
-import { dataHoraBR } from "@/lib/fuso";
+import { chaveDiaBR, dataHoraBR, hojeChaveBR } from "@/lib/fuso";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -87,9 +87,12 @@ function PortalInicio() {
   const { usuario } = useAuth();
   const [dados, setDados] = useState<Array<CasoCompleto> | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  // guarda contra setState pós-unmount: o gate de aceite desmonta esta tela no
+  // meio do carregamento (redireciona para /portal/aceite).
+  const montado = useRef(true);
 
   const carregar = useCallback(async () => {
-    setErro(null);
+    if (montado.current) setErro(null);
     try {
       const casos = await lerLista<Caso>(
         supabase.from("casos").select("id, tipo_beneficio, fase, status, created_at").order("created_at", { ascending: false }),
@@ -118,22 +121,28 @@ function PortalInicio() {
             ),
             lerLista<Processo>(supabase.rpc("processos_do_caso", { p_caso_id: caso.id }), "processos"),
           ]);
-          // só as perícias de hoje em diante (o cliente quer a próxima, não o histórico)
-          const ontem = Date.now() - 86_400_000;
+          // só os compromissos de hoje em diante, pelo calendário de Brasília
+          // (o cliente quer a próxima, não o histórico). Chave YYYY-MM-DD do
+          // fuso.ts — nada de new Date()/Date.now() cru decidindo o dia.
+          const hoje = hojeChaveBR();
           const pericias = periciasRaw
-            .filter((p) => p.start_at && new Date(p.start_at).getTime() >= ontem)
+            .filter((p) => p.start_at && chaveDiaBR(p.start_at) >= hoje)
             .sort((a, b) => (a.start_at! < b.start_at! ? -1 : 1));
           return { caso, andamentos, pericias, documentos, processos };
         }),
       );
-      setDados(montados);
+      if (montado.current) setDados(montados);
     } catch (e) {
-      setErro(e instanceof Error ? e.message : String(e));
+      if (montado.current) setErro(e instanceof Error ? e.message : String(e));
     }
   }, []);
 
   useEffect(() => {
+    montado.current = true;
     void carregar();
+    return () => {
+      montado.current = false;
+    };
   }, [carregar]);
 
   async function baixar(doc: Documento) {
@@ -147,8 +156,9 @@ function PortalInicio() {
   }
 
   // Ciência leve ainda não dada → vai para a tela de aceite (dentro do layout
-  // do portal). Só gateia quem é cliente; o servidor não devolve nada sensível
-  // sem isso, mas a tela não mostra o acompanhamento antes da ciência.
+  // do portal). É gate de EXPERIÊNCIA, não de segurança: o dado é do PRÓPRIO
+  // titular (a RLS não exige a ciência), então não há exposição indevida — só
+  // não mostramos o acompanhamento antes de a pessoa dar a ciência.
   if (clienteSemAceite(usuario)) return <Navigate to="/portal/aceite" replace />;
 
   if (erro) {

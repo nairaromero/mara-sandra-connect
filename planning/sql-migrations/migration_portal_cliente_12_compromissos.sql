@@ -17,8 +17,7 @@ as $function$
     select c.id
     from public.casos c
     where c.id = p_caso_id
-      and c.escritorio_id = (select private.escritorio_ativo())
-      and (public.is_interno() or c.parceiro_id = auth.uid() or public.caso_do_cliente(c.id))
+      and private.caso_acessivel_por_mim(c.id)
   )
   select
     'evento'::text as fonte,
@@ -67,3 +66,19 @@ $function$;
 
 revoke execute on function public.compromissos_do_caso(uuid) from public;
 grant execute on function public.compromissos_do_caso(uuid) to authenticated;
+
+-- FONTE ÚNICA: pericias_do_caso (migration 07) deixa de ter corpo próprio e
+-- DELEGA para compromissos_do_caso (perícia é subconjunto de perícia+audiência).
+-- Antes havia dois corpos quase idênticos (o filtro frágil de título e o CASE de
+-- natureza em dois lugares) — conserto num lugar valia para os dois. Mantém a
+-- assinatura original (sem tipo_evento) para os chamadores internos
+-- (bloco-pericia-caso.tsx, specs de RBAC). SUBSTITUI o corpo definido na 07.
+create or replace function public.pericias_do_caso(p_caso_id uuid)
+ returns table(fonte text, id uuid, caso_id uuid, titulo text, start_at timestamp with time zone, end_at timestamp with time zone, local text, natureza text)
+ language sql stable security definer set search_path to 'public', 'pg_temp'
+as $function$
+  select fonte, id, caso_id, titulo, start_at, end_at, local, natureza
+  from public.compromissos_do_caso(p_caso_id)
+  where tipo_evento = 'pericia'
+  order by start_at
+$function$;

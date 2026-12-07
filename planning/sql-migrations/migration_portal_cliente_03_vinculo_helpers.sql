@@ -67,8 +67,38 @@ as $$
      )
 $$;
 
--- Chamadas por policies rodam como o papel que consulta (authenticated): precisa EXECUTE.
+-- Quem pode LER este caso — FONTE ÚNICA de acesso para as RPCs de leitura do
+-- caso (perícias/compromissos/processos). Interno, o parceiro do caso
+-- (desligado-safe, via caso_do_parceiro, que confere ativo + desligado_em) ou o
+-- cliente dono (caso_do_cliente, que já confere escritório/titularidade/módulo),
+-- tudo no escritório ativo. Evita 3 cópias do CTE de acesso com `parceiro_id =
+-- auth.uid()` cru (que ignora o desligamento). private: só as RPCs DEFINER chamam.
+create or replace function private.caso_acessivel_por_mim(p_caso_id uuid)
+returns boolean
+language sql stable security definer set search_path to ''
+as $$
+  select exists (
+    select 1 from public.casos c
+     where c.id = p_caso_id
+       and c.escritorio_id = (select private.escritorio_ativo())
+       and (public.is_interno() or public.caso_do_parceiro(c.id) or public.caso_do_cliente(c.id))
+  )
+$$;
+
+-- EXECUTE. O default do Postgres é dar EXECUTE a PUBLIC; como estas funções
+-- nascem DEPOIS do migration_revoke_execute_anon, é preciso revogar o PUBLIC à
+-- mão (senão o rbac-conferir-exigencias acusa "ABERTA DEMAIS").
+revoke execute on function public.portal_cliente_ativo()      from public;
+revoke execute on function public.is_cliente()                from public;
+revoke execute on function public.caso_do_cliente(uuid)       from public;
+revoke execute on function public.sou_este_cliente(uuid)      from public;
+-- caso_do_cliente e sou_este_cliente são chamadas DENTRO de policies (como
+-- caso_do_parceiro), e o OR da policy não garante curto-circuito → o papel que
+-- consulta precisa executá-las: anon + authenticated (e entram na whitelist
+-- HELPERS_DE_POLICY do conferidor). portal_cliente_ativo e is_cliente só rodam
+-- dentro de funções SECURITY DEFINER (como postgres, o dono) e de RPCs do
+-- cliente: authenticated basta, PUBLIC/anon não.
 grant execute on function public.portal_cliente_ativo()      to authenticated;
 grant execute on function public.is_cliente()                to authenticated;
-grant execute on function public.caso_do_cliente(uuid)       to authenticated;
-grant execute on function public.sou_este_cliente(uuid)      to authenticated;
+grant execute on function public.caso_do_cliente(uuid)       to anon, authenticated;
+grant execute on function public.sou_este_cliente(uuid)      to anon, authenticated;

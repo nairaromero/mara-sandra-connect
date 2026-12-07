@@ -179,8 +179,18 @@ export const TERMOS: Array<Termo> = [
     sinonimos: ["equipe interna", "modo interno"],
     categoria: "papeis",
     definicao:
-      "Os dois jeitos de ver o sistema. Interno é a equipe do escritório (administrador, advogado, assistente, financeiro): Tarefas é a tela inicial e o menu é completo. Parceiro vê a versão restrita aos casos dele, com Clientes como tela inicial. O papel decide o modo; o modo decide as telas.",
-    veja: ["papel", "parceiro"],
+      "Os três jeitos de ver o sistema. Interno é a equipe do escritório (administrador, advogado, assistente, financeiro): Tarefas é a tela inicial e o menu é completo. Parceiro vê a versão restrita aos casos dele, com Clientes como tela inicial. Cliente (quando o escritório liga o Portal do cliente) vê só o acompanhamento do próprio caso. O papel decide o modo; o modo decide as telas.",
+    veja: ["papel", "parceiro", "portal-cliente"],
+  },
+  {
+    id: "portal-cliente",
+    termo: "Portal do cliente",
+    sinonimos: ["versão do cliente", "acompanhamento do cliente"],
+    categoria: "papeis",
+    publico: "interno",
+    definicao:
+      "Um acesso só de leitura que o escritório PODE dar ao cliente final para acompanhar o próprio caso (situação, próximas perícias e audiências, andamentos liberados e documentos compartilhados). É opcional por escritório: liga-se como módulo em Configurações → Integrações, e desligar corta o acesso na hora. O cliente entra com o próprio e-mail por link (sem senha) e, no primeiro acesso, dá uma ciência leve — não assina DPA, porque é o titular dos dados, não um parceiro. Nunca vê anotação interna.",
+    veja: ["cliente", "interno", "visivel-cliente", "aceite-termos"],
   },
   {
     id: "convite",
@@ -286,8 +296,8 @@ export const TERMOS: Array<Termo> = [
     sinonimos: ["segurado", "segurada"],
     categoria: "casos",
     definicao:
-      "A pessoa atendida. Não tem login: quem fala por ela no sistema é a equipe ou o parceiro que a indicou. Um cliente pode ter mais de um caso. O CPF é único dentro do escritório.",
-    veja: ["caso", "etiqueta"],
+      "A pessoa atendida. Por padrão não tem login — quem fala por ela no sistema é a equipe ou o parceiro que a indicou. O escritório pode dar a ela um acesso só de leitura ao próprio caso, ligando o Portal do cliente. Um cliente pode ter mais de um caso. O CPF é único dentro do escritório.",
+    veja: ["caso", "etiqueta", "portal-cliente"],
   },
   {
     id: "caso",
@@ -338,7 +348,15 @@ export const TERMOS: Array<Termo> = [
     categoria: "casos",
     definicao:
       "A marca em andamentos e documentos que decide se o parceiro do caso enxerga aquilo. Vale no banco, não só na tela: sem a marca, nem pela API ele alcança. Análises técnicas são sempre internas.",
-    veja: ["parceiro", "andamento", "analise-tecnica"],
+    veja: ["parceiro", "andamento", "analise-tecnica", "visivel-cliente"],
+  },
+  {
+    id: "visivel-cliente",
+    termo: "Visível ao cliente",
+    categoria: "casos",
+    definicao:
+      "A marca em andamentos e documentos que decide se o cliente enxerga aquilo no Portal do cliente. Vale no banco (RLS), não só na tela. Andamento de fonte externa oficial (INSS, DJEN, DataJud, tribunal) entra visível sozinho; anotação interna fica oculta até o escritório liberar. Baixar o arquivo tem um freio próprio — o documento também precisa estar marcado como baixável. Espelha a marca 'Visível ao parceiro'.",
+    veja: ["portal-cliente", "visivel-parceiro", "andamento", "documento"],
   },
   {
     id: "analise-tecnica",

@@ -58,6 +58,7 @@ create policy documentos_select_visivel_cliente on storage.objects
       select 1 from public.documentos d
        where d.storage_path = objects.name
          and d.visivel_cliente = true
+         and d.download_cliente = true   -- o freio do DOWNLOAD é no banco, não só o botão escondido
          and public.caso_do_cliente(d.caso_id)
     )
   );

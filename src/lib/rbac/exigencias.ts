@@ -166,6 +166,8 @@ export const FUNCTION: Record<string, Exigencia> = {
   "sugerir-proxima-tarefa": { permissao: "ia:usar" },
   "mensagem-parceiro-exigencia": { permissao: "ia:usar" },
   "extrair-agendamento-pericia": { permissao: "ia:usar" },
+  // dá acesso ao portal a um cliente (cria auth user + magic link + vínculo)
+  "convidar-cliente": { permissao: "casos:editar" },
   "sync-datajud-movimentacoes": { permissao: "casos:editar" },
   "sync-djen-caso": { permissao: "casos:editar" },
   "sync-legalmail-caso": { permissao: "casos:editar" },

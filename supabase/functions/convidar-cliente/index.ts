@@ -124,18 +124,30 @@ serve(async (req) => {
   });
 
   let newId = data?.user?.id || null;
+  let reaproveitado = false;
 
   if (error) {
     const msg = error.message || "";
-    // Já existe auth user com esse e-mail: reaproveita o perfil, se houver.
+    // Já existe auth user com esse e-mail. NUNCA sobrescrevemos uma conta de
+    // OUTRO papel: converter um interno/parceiro em 'cliente' o trancaria fora
+    // da UI interna e rebaixaria o vínculo no `membros` (diferente do
+    // convidar-usuario, que no "já existe" só cria vínculo e não toca o tipo).
+    // Só reaproveitamos uma conta que JÁ é cliente.
     if (/already.*regist|already.*exist/i.test(msg)) {
-      const { data: existente } = await admin
+      const { data: existente, error: exErr } = await admin
         .from("usuarios")
         .select("id, tipo")
         .eq("email", email)
         .maybeSingle();
-      if (existente?.id) newId = existente.id;
-      else return jsonResponse({ error: "e-mail já em uso por outra conta" }, 409);
+      if (exErr) return jsonResponse({ error: "falha ao ler o usuário existente: " + exErr.message }, 503);
+      if (!existente?.id) {
+        return jsonResponse({ error: "este e-mail já tem conta de acesso, mas sem perfil no sistema — fale com o suporte" }, 409);
+      }
+      if (existente.tipo !== "cliente") {
+        return jsonResponse({ error: "este e-mail já é de um usuário da equipe ou de um parceiro — não dá para transformá-lo em cliente do portal" }, 409);
+      }
+      newId = existente.id;
+      reaproveitado = true;
     } else {
       return jsonResponse({ error: "erro ao convidar: " + msg }, 400);
     }
@@ -144,22 +156,26 @@ serve(async (req) => {
   if (!newId) return jsonResponse({ error: "convite sem id de usuário" }, 500);
 
   // ---- Perfil em usuarios (não há trigger auth.users→usuarios) ----
-  // tipo 'cliente' + escritorio_origem_id → o gatilho usuarios→membros cria o
-  // vínculo com papel 'cliente'. onboarded_em NULL → pede a ciência leve.
-  const { error: upErr } = await admin.from("usuarios").upsert(
-    {
-      id: newId,
-      nome,
-      email,
-      tipo: "cliente",
-      ativo: true,
-      onboarded_em: null,
-      escritorio_origem_id: escritorioId,
-    },
-    { onConflict: "id" },
-  );
-  if (upErr) {
-    return jsonResponse({ ok: false, usuario_id: newId, error: "Convite enviado, mas falha ao criar o perfil: " + upErr.message });
+  // Só para conta NOVA: tipo 'cliente' + escritorio_origem_id → o gatilho
+  // usuarios→membros cria o vínculo com papel 'cliente'; onboarded_em NULL pede
+  // a ciência leve. Conta de cliente JÁ existente não é tocada (não zera
+  // onboarded_em/ativo nem troca o nome) — só é religada ao cliente abaixo.
+  if (!reaproveitado) {
+    const { error: upErr } = await admin.from("usuarios").upsert(
+      {
+        id: newId,
+        nome,
+        email,
+        tipo: "cliente",
+        ativo: true,
+        onboarded_em: null,
+        escritorio_origem_id: escritorioId,
+      },
+      { onConflict: "id" },
+    );
+    if (upErr) {
+      return jsonResponse({ ok: false, usuario_id: newId, error: "Convite enviado, mas falha ao criar o perfil: " + upErr.message });
+    }
   }
 
   // ---- Liga o cliente ao usuário + rastro do convite ----

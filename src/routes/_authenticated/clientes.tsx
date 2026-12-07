@@ -191,11 +191,13 @@ function StatusBadge({ status }: { status: string | null }) {
 // ===========================================================================
 
 function ClientesPage() {
-  const { usuario, pode } = useAuth();
+  const { usuario, pode, podeChamar } = useAuth();
   const isInterno = usuario?.tipo === "interno";
   const { tem } = useIntegracoesEscritorio();
   const portalLigado = tem("portal_cliente") === true;
-  const podeConvidarPortal = isInterno && portalLigado && pode("casos:editar");
+  // gate único: o que o SERVIDOR exige para convidar-cliente (exigencias.ts),
+  // não uma permissão escrita à mão.
+  const podeConvidarPortal = isInterno && portalLigado && podeChamar("convidar-cliente");
   const [convidandoPortal, setConvidandoPortal] = useState<string | null>(null);
 
   // Dá acesso ao portal a um cliente (edge convidar-cliente): cria o acesso e
