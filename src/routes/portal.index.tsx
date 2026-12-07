@@ -49,11 +49,16 @@ interface Documento {
   download_cliente: boolean;
   storage_path: string | null;
 }
+interface Processo {
+  esfera: string;
+  numero: string;
+}
 interface CasoCompleto {
   caso: Caso;
   andamentos: Array<Andamento>;
   pericias: Array<Pericia>;
   documentos: Array<Documento>;
+  processos: Array<Processo>;
 }
 
 const STATUS_ROTULO: Record<string, string> = {
@@ -72,8 +77,10 @@ const FASE_ROTULO: Record<string, string> = {
   finalizado: "Finalizado",
 };
 
-function rotuloStatus(status: string | null, fase: string | null): string {
-  return (status && STATUS_ROTULO[status]) || (fase && FASE_ROTULO[fase]) || "Em andamento";
+// Só o status (o estágio/esfera vai num chip próprio ao lado, de FASE_ROTULO,
+// então aqui não cai no fallback de fase pra não duplicar).
+function soStatus(status: string | null): string {
+  return (status && STATUS_ROTULO[status]) || "Em andamento";
 }
 
 function PortalInicio() {
@@ -90,7 +97,7 @@ function PortalInicio() {
       );
       const montados = await Promise.all(
         casos.map(async (caso): Promise<CasoCompleto> => {
-          const [andamentos, periciasRaw, documentos] = await Promise.all([
+          const [andamentos, periciasRaw, documentos, processos] = await Promise.all([
             lerLista<Andamento>(
               supabase
                 .from("andamentos")
@@ -109,13 +116,14 @@ function PortalInicio() {
                 .order("created_at", { ascending: false }),
               "documentos",
             ),
+            lerLista<Processo>(supabase.rpc("processos_do_caso", { p_caso_id: caso.id }), "processos"),
           ]);
           // só as perícias de hoje em diante (o cliente quer a próxima, não o histórico)
           const ontem = Date.now() - 86_400_000;
           const pericias = periciasRaw
             .filter((p) => p.start_at && new Date(p.start_at).getTime() >= ontem)
             .sort((a, b) => (a.start_at! < b.start_at! ? -1 : 1));
-          return { caso, andamentos, pericias, documentos };
+          return { caso, andamentos, pericias, documentos, processos };
         }),
       );
       setDados(montados);
@@ -175,13 +183,27 @@ function PortalInicio() {
           Ainda não há um caso para acompanhar por aqui. Assim que o seu caso estiver disponível, ele aparece nesta tela.
         </div>
       ) : (
-        dados.map(({ caso, andamentos, pericias, documentos }) => (
+        dados.map(({ caso, andamentos, pericias, documentos, processos }) => (
           <Card key={caso.id}>
-            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <CardTitle className="text-lg">{caso.tipo_beneficio ?? "Seu caso"}</CardTitle>
-              <Badge variant="secondary" className="self-start sm:self-auto">
-                {rotuloStatus(caso.status, caso.fase)}
-              </Badge>
+            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <CardTitle className="text-lg">{caso.tipo_beneficio ?? "Seu caso"}</CardTitle>
+                {processos.length > 0 && (
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                    {processos.map((pr, i) => (
+                      <span key={i} className="font-mono">
+                        {pr.esfera === "judicial" ? "Processo" : "Requerimento"} {pr.numero}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2 self-start sm:self-auto">
+                {caso.fase && FASE_ROTULO[caso.fase] && (
+                  <Badge variant="outline">{FASE_ROTULO[caso.fase]}</Badge>
+                )}
+                <Badge variant="secondary">{soStatus(caso.status)}</Badge>
+              </div>
             </CardHeader>
             <CardContent className="space-y-6">
               {/* Próximos compromissos (perícia e audiência) */}
