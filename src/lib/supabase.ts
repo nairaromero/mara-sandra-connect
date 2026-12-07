@@ -120,7 +120,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   global: { fetch: fetchComSessao },
 });
 
-export type UsuarioTipo = "interno" | "parceiro";
+export type UsuarioTipo = "interno" | "parceiro" | "cliente";
 
 export interface UsuarioRow {
   id: string;

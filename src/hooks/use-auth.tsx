@@ -19,7 +19,7 @@ export interface Vinculo {
   /** chave do papel: admin, advogado, assistente, financeiro, parceiro — ou "suporte". */
   papel: string;
   papel_nome: string;
-  tipo_acesso: "interno" | "parceiro";
+  tipo_acesso: "interno" | "parceiro" | "cliente";
   /** Sessão de suporte da plataforma: somente leitura, com prazo. */
   suporte?: boolean;
   suporte_fim?: string | null;

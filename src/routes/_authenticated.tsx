@@ -71,6 +71,14 @@ function AuthenticatedLayout() {
     }
   }, [loading, usuario, precisaSenha, currentPath, navigate]);
 
+  // Cliente final não entra no sistema interno: vai para o portal do cliente
+  // (layout e telas próprios). A barreira real é a RLS; aqui só evitamos a tela
+  // interna aparecer para quem é cliente.
+  useEffect(() => {
+    if (loading || !usuario || precisaSenha !== false) return;
+    if (usuario.tipo === "cliente") navigate({ to: "/portal" });
+  }, [loading, usuario, precisaSenha, navigate]);
+
   // Nada do sistema renderiza enquanto não se sabe que a conta tem senha
   // (precisaSenha só vira false com a resposta do RPC, ou com a falha dele).
   // Filho que redireciona já no primeiro render (/casos -> /tarefas) corria
