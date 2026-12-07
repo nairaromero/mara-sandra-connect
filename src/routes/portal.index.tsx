@@ -23,6 +23,7 @@ interface Caso {
   tipo_beneficio: string | null;
   fase: string | null;
   status: string | null;
+  natureza: string | null;
   created_at: string;
 }
 interface Andamento {
@@ -76,6 +77,13 @@ const FASE_ROTULO: Record<string, string> = {
   judicial: "Na Justiça",
   finalizado: "Finalizado",
 };
+// Setores (natureza do caso). O portal agrupa os casos do cliente por aqui e só
+// mostra a caixa de um setor quando há caso nele. Ordem fixa; casos sem natureza
+// conhecida caem em previdenciário (default da coluna).
+const NATUREZA_GRUPOS: ReadonlyArray<{ key: string; label: string }> = [
+  { key: "previdenciario", label: "Previdenciário" },
+  { key: "civel", label: "Cível" },
+];
 
 // Só o status (o estágio/esfera vai num chip próprio ao lado, de FASE_ROTULO,
 // então aqui não cai no fallback de fase pra não duplicar).
@@ -95,7 +103,7 @@ function PortalInicio() {
     if (montado.current) setErro(null);
     try {
       const casos = await lerLista<Caso>(
-        supabase.from("casos").select("id, tipo_beneficio, fase, status, created_at").order("created_at", { ascending: false }),
+        supabase.from("casos").select("id, tipo_beneficio, fase, status, natureza, created_at").order("created_at", { ascending: false }),
         "casos",
       );
       const montados = await Promise.all(
@@ -193,7 +201,13 @@ function PortalInicio() {
           Ainda não há um caso para acompanhar por aqui. Assim que o seu caso estiver disponível, ele aparece nesta tela.
         </div>
       ) : (
-        dados.map(({ caso, andamentos, pericias, documentos, processos }) => (
+        NATUREZA_GRUPOS
+          .map((g) => ({ ...g, itens: dados.filter((d) => (d.caso.natureza ?? "previdenciario") === g.key) }))
+          .filter((g) => g.itens.length > 0)
+          .map((g) => (
+            <section key={g.key} className="space-y-4">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.label}</h2>
+              {g.itens.map(({ caso, andamentos, pericias, documentos, processos }) => (
           <Card key={caso.id}>
             <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 space-y-1">
@@ -287,7 +301,9 @@ function PortalInicio() {
               )}
             </CardContent>
           </Card>
-        ))
+              ))}
+            </section>
+          ))
       )}
     </div>
   );

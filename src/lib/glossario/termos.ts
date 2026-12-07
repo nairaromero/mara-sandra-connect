@@ -314,7 +314,16 @@ export const TERMOS: Array<Termo> = [
     categoria: "casos",
     definicao:
       "Onde o caso está no caminho: Análise (documentos e viabilidade), Administrativa (pedido protocolado no INSS), Judicial (ação na Justiça) e Finalizado. O kanban de Tarefas do parceiro se organiza por fase.",
-    veja: ["status-caso", "processo"],
+    veja: ["status-caso", "processo", "natureza-caso"],
+  },
+  {
+    id: "natureza-caso",
+    termo: "Natureza do caso (setor)",
+    sinonimos: ["previdenciário", "cível", "setor"],
+    categoria: "casos",
+    definicao:
+      "O setor do caso: Previdenciário (INSS/benefícios) ou Cível. O escritório marca na criação do caso. Não confundir com a fase (onde o caso está no caminho): um caso previdenciário pode estar na fase administrativa ou judicial. No Portal do cliente, os casos ficam agrupados por natureza e a caixa de um setor só aparece se o cliente tiver caso nele.",
+    veja: ["fase", "caso", "portal-cliente"],
   },
   {
     id: "status-caso",

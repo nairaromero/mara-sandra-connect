@@ -100,6 +100,7 @@ const schema = z.object({
   endereco: z.string().max(200).optional().or(z.literal("")),
   observacoes_cliente: z.string().max(1000).optional().or(z.literal("")),
   tipo_beneficio: z.string().min(1, "Selecione o tipo de benefício"),
+  natureza: z.enum(["previdenciario", "civel"]),
   cliente_interno: z.boolean().optional(),
   parceiro_id: z.string().optional().or(z.literal("")),
   tarefa_responsavel_id: z.string().optional().or(z.literal("")),
@@ -218,6 +219,7 @@ function NovoCasoPage() {
       endereco: "",
       observacoes_cliente: "",
       tipo_beneficio: "",
+      natureza: "previdenciario",
       cliente_interno: false,
       parceiro_id: "",
       tarefa_responsavel_id: "",
@@ -529,6 +531,7 @@ function NovoCasoPage() {
           cliente_id: clienteId,
           parceiro_id: parceiroId,
           tipo_beneficio: values.tipo_beneficio,
+          natureza: values.natureza,
           fase: "analise",
           status: "em_analise",
           observacoes: values.observacoes_caso ? values.observacoes_caso.trim() || null : null,
@@ -1013,6 +1016,28 @@ function NovoCasoPage() {
     ]}
     placeholder="Selecione"
   />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="natureza"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Natureza (setor) *</FormLabel>
+                      <FormControl>
+                        <Selecao
+                          value={field.value}
+                          onChange={field.onChange}
+                          opcoes={[
+                            { value: "previdenciario", label: "Previdenciário" },
+                            { value: "civel", label: "Cível" },
+                          ]}
+                          placeholder="Selecione"
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
