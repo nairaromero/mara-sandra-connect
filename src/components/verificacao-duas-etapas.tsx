@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { confirmarCodigo, limparFatoresPendentes } from "@/lib/mfa";
+import { nomeDeFator } from "@/lib/mfa-nome";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,31 +31,39 @@ export function VerificacaoDuasEtapas(props: {
   const [codigo, setCodigo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // bump de "Tentar de novo" quando o enroll falha — re-roda o efeito abaixo
+  const [tentativa, setTentativa] = useState(0);
 
-  // Um enroll so, mesmo com o StrictMode rodando o efeito duas vezes (o
-  // segundo enroll batia em "friendly name ja existe"); o nome leva um
-  // sufixo unico, e o fator pendente que sobrar e limpo no proximo cadastro.
-  // (o StrictMode simula desmontar/montar: o cleanup roda, mas o componente
-  // continua o mesmo — por isso o resultado e aplicado sem checar "vivo";
-  // setState depois de desmontar de verdade e inofensivo no React 18)
+  // Um enroll por tentativa, mesmo com o StrictMode rodando o efeito duas vezes:
+  // o ref bloqueia o segundo disparo enquanto o primeiro não terminou. O nome do
+  // fator é único (nomeDeFator) — antes era o ISO truncado no minuto, que colidia
+  // em "friendly name já existe" quando dois enroll caíam no mesmo minuto e a tela
+  // travava sem QR. O ref é liberado no finally para o botão "Tentar de novo"
+  // poder recomeçar. (o StrictMode simula desmontar/montar mantendo o mesmo
+  // componente — por isso o resultado é aplicado sem checar "vivo"; setState
+  // depois de desmontar de verdade é inofensivo no React 18.)
   const enrolando = useRef(false);
   useEffect(() => {
     if (modo !== "cadastrar" || enrolando.current) return;
     enrolando.current = true;
+    setErro(null);
+    setCadastro(null);
     (async () => {
       try {
         await limparFatoresPendentes();
         const { data, error } = await supabase.auth.mfa.enroll({
           factorType: "totp",
-          friendlyName: `Autenticador ${new Date().toISOString().slice(0, 16)}`,
+          friendlyName: nomeDeFator(),
         });
         if (error) throw error;
         setCadastro({ fatorId: data.id, qr: data.totp.qr_code, segredo: data.totp.secret });
       } catch (e) {
         setErro((e as Error).message);
+      } finally {
+        enrolando.current = false;
       }
     })();
-  }, [modo]);
+  }, [modo, tentativa]);
 
   async function confirmar() {
     const c = codigo.replace(/\s+/g, "");
@@ -101,7 +110,11 @@ export function VerificacaoDuasEtapas(props: {
                 </code>
               </div>
             </div>
-          ) : erro ? null : (
+          ) : erro ? (
+            <Button type="button" variant="outline" onClick={() => setTentativa((t) => t + 1)}>
+              Tentar de novo
+            </Button>
+          ) : (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Gerando o QR…
             </div>
