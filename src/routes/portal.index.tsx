@@ -2,9 +2,11 @@
 // cliente deixa (o próprio caso) — casos, linha do tempo (andamentos marcados
 // visivel_cliente), perícias (pericias_do_caso) e documentos compartilhados.
 // Somente leitura. Nada aqui decide acesso: isso é no banco.
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, Download, FileText, Loader2, MapPin } from "lucide-react";
+import { clienteSemAceite } from "@shared/termos";
+import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/supabase";
 import { lerLista } from "@/lib/leitura";
 import { dataHoraBR } from "@/lib/fuso";
@@ -74,6 +76,7 @@ function rotuloStatus(status: string | null, fase: string | null): string {
 }
 
 function PortalInicio() {
+  const { usuario } = useAuth();
   const [dados, setDados] = useState<Array<CasoCompleto> | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -133,6 +136,11 @@ function PortalInicio() {
     }
     window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
+
+  // Ciência leve ainda não dada → vai para a tela de aceite (dentro do layout
+  // do portal). Só gateia quem é cliente; o servidor não devolve nada sensível
+  // sem isso, mas a tela não mostra o acompanhamento antes da ciência.
+  if (clienteSemAceite(usuario)) return <Navigate to="/portal/aceite" replace />;
 
   if (erro) {
     return (

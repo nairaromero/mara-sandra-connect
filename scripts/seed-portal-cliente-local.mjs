@@ -89,7 +89,7 @@ let { data: cliente } = await admin.from("clientes").select("id").eq("escritorio
 if (!cliente) {
   const r = await admin.from("clientes").insert({
     escritorio_id: ESC, nome: NOME, cpf: "52998224725", usuario_id: UID,
-    telefone: "(11) 90000-0000", created_at: agora, updated_at: agora, tags: [],
+    telefone: "(11) 90000-0000", created_at: agora, updated_at: agora,
   }).select("id").single();
   falha("clientes", r.error);
   cliente = r.data;
