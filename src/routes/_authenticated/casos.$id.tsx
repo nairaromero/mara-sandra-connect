@@ -238,6 +238,7 @@ interface Andamento {
   autor?: { id: string; nome: string | null } | null;
   metadata: Record<string, unknown> | null;
   visivel_parceiro: boolean;
+  visivel_cliente: boolean;
   processo_admin_id: string | null;
   processo_judicial_id: string | null;
   created_at: string;
@@ -2350,6 +2351,9 @@ function diasNoPassado(iso: string): number {
 function TabAndamentos(props: TabAndamentosProps) {
   // acoes de escrita dependem da permissao do vinculo (RBAC), nao do modo interno
   const { pode } = useAuth();
+  // Módulo do portal do cliente ligado? decide se o botão de visibilidade ao
+  // cliente aparece nos andamentos (leitura compartilhada por página).
+  const integracoesTab = useIntegracoesEscritorio();
   const {
     casoId,
     andamentos,
@@ -2381,6 +2385,7 @@ function TabAndamentos(props: TabAndamentosProps) {
   const [processoVinculo, setProcessoVinculo] = useState(PROCESSO_NENHUM);
   const [salvando, setSalvando] = useState(false);
   const [togglandoVisId, setTogglandoVisId] = useState<string | null>(null);
+  const [togglandoVisClienteId, setTogglandoVisClienteId] = useState<string | null>(null);
   // Confirmação da data (#315): data no futuro ou muito antiga pede um "sim"
   // antes de gravar — a Naira pediu pra avisar, não pra impedir.
   const [confirmacaoData, setConfirmacaoData] = useState<string | null>(null);
@@ -2424,6 +2429,34 @@ function TabAndamentos(props: TabAndamentosProps) {
       toast.error(errObj.message || "Erro ao alterar visibilidade");
     } finally {
       setTogglandoVisId(null);
+    }
+  }
+
+  // Alterna a visibilidade do andamento para o CLIENTE no portal. A regra por
+  // origem (migration 11) já traz as fontes externas visíveis na criação; este
+  // botão é o freio manual do escritório — esconder/mostrar um específico.
+  async function toggleVisivelCliente(a: Andamento) {
+    const novo = !a.visivel_cliente;
+    setTogglandoVisClienteId(a.id);
+    try {
+      const resp = await supabase
+        .from("andamentos")
+        .update({ visivel_cliente: novo })
+        .eq("id", a.id);
+      if (resp.error) throw resp.error;
+      setAndamentos((atual) =>
+        atual.map((x) => (x.id === a.id ? { ...x, visivel_cliente: novo } : x)),
+      );
+      toast.success(
+        novo ? "Andamento agora visível ao cliente" : "Andamento oculto para o cliente",
+      );
+      void onChange();
+    } catch (err) {
+      console.error(err);
+      const errObj = err as { message?: string };
+      toast.error(errObj.message || "Erro ao alterar visibilidade");
+    } finally {
+      setTogglandoVisClienteId(null);
     }
   }
 
@@ -2954,6 +2987,30 @@ function TabAndamentos(props: TabAndamentosProps) {
                   <EyeOff className="h-3 w-3 mr-1" />
                 )}
                 {a.visivel_parceiro ? "visível parceiro" : "interno"}
+              </Button>
+            )}
+            {isInterno && pode("casos:editar") && integracoesTab.tem("portal_cliente") === true && (
+              <Button
+                type="button"
+                size="sm"
+                variant={a.visivel_cliente ? "secondary" : "outline"}
+                className="h-6 px-2 text-xs"
+                disabled={togglandoVisClienteId === a.id}
+                onClick={() => toggleVisivelCliente(a)}
+                title={
+                  a.visivel_cliente
+                    ? "Visível ao cliente no portal — clique para ocultar"
+                    : "Oculto para o cliente — clique para mostrar no portal"
+                }
+              >
+                {togglandoVisClienteId === a.id ? (
+                  <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                ) : a.visivel_cliente ? (
+                  <Eye className="h-3 w-3 mr-1" />
+                ) : (
+                  <EyeOff className="h-3 w-3 mr-1" />
+                )}
+                {a.visivel_cliente ? "visível cliente" : "oculto cliente"}
               </Button>
             )}
           </div>
