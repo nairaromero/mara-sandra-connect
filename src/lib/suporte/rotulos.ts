@@ -49,6 +49,7 @@ export const ROTULO_ACAO: Record<string, string> = {
   "assinatura.cancelada": "Cancelou um envio para assinatura (no ZapSign também)",
   "assinatura.excluida": "Excluiu um envio para assinatura do sistema",
   "assinatura.link_copiado": "Copiou o link de assinatura de um signatário",
+  "solicitacao.revogada": "Revogou uma solicitação de documento (com motivo)",
 };
 
 export const ROTULO_TIPO_ATOR: Record<string, string> = {
