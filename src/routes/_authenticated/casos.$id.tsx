@@ -15,7 +15,6 @@ import {
   Download,
   Eye,
   EyeOff,
-  Check,
   ClipboardList,
   MessageSquare,
   DollarSign,
@@ -4547,24 +4546,6 @@ function TabDocumentos(props: TabDocumentosProps) {
     }
   }
 
-  // Confere um documento que o CLIENTE enviou pelo portal: marca conferido e,
-  // se veio de um pedido, atende a solicitação (conferir_envio_cliente no banco).
-  async function conferirEnvio(doc: Documento) {
-    try {
-      const resp = await supabase.rpc("conferir_envio_cliente", {
-        p_documento_id: doc.id,
-        p_solicitacao_id: doc.solicitacao_id ?? null,
-      });
-      if (resp.error) throw resp.error;
-      toast.success(doc.solicitacao_id ? "Conferido — pedido atendido" : "Documento conferido");
-      onChange();
-    } catch (err) {
-      console.error(err);
-      const errObj = err as { message?: string };
-      toast.error(errObj.message || "Erro ao conferir");
-    }
-  }
-
   async function baixarSelecionados() {
     if (docsSelecionados.size === 0) return;
     const alvos = lista.filter((d) => docsSelecionados.has(d.id));
@@ -5480,19 +5461,9 @@ function TabDocumentos(props: TabDocumentosProps) {
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        {/* Envio do cliente pelo portal: a equipe confere antes
-                            de fechar o pedido (conferir_envio_cliente). */}
-                        {isInterno && pode("casos:editar") && d.autor?.tipo === "cliente" && !d.conferido_em && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => void conferirEnvio(d)}
-                            title="Conferir o que o cliente enviou e atender o pedido"
-                          >
-                            <Check className="h-4 w-4 mr-1.5" />
-                            Conferir
-                          </Button>
-                        )}
+                        {/* O envio do cliente é conferido na TAREFA de
+                            acompanhamento do pedido, não aqui. A etiqueta
+                            "a conferir" acima só sinaliza. */}
                         {/* Visualizar: parceiro (botao com rotulo) e interno
                             (so icone, pra nao lotar a linha de acoes). */}
                         <Button

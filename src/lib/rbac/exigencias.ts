@@ -124,6 +124,10 @@ export const RPC: Record<string, Exigencia> = {
   set_lembrete_cliente_escritorio: { permissao: "casos:editar" },
   // a equipe confere o documento que o cliente enviou pelo portal e atende o pedido
   conferir_envio_cliente: { permissao: "casos:editar" },
+  // na tarefa de acompanhamento: pedir um novo documento ao cliente
+  requerer_novo_documento_cliente: { permissao: "casos:editar" },
+  // dispensar uma solicitação pendente (é o "Cancelar pedido" da tarefa do cliente)
+  revogar_solicitacao: { permissao: "casos:editar" },
   set_senha_meu_inss: { permissao: "senha_inss:ler" },
   // o link de assinatura do ZapSign sob demanda (#545): a mesma régua do envio
   // (`documentos:enviar`) — ou o dono do caso, que a RPC também aceita mas a

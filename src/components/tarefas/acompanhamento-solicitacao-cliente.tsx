@@ -1,0 +1,217 @@
+// Acompanhamento de um documento PEDIDO AO CLIENTE (portal).
+//
+// Aparece dentro do TarefaSheet quando
+// tarefa.metadata.acompanhamento_cliente_doc === true.
+//
+// A tarefa nasce quando o escritório liga "Pedir ao cliente" numa solicitação
+// (gatilho no banco). As ações do pedido vivem aqui, não soltas no documento:
+//  - "Conferido"            → confere o que o cliente enviou e ATENDE o pedido
+//                             (conferir_envio_cliente). A tarefa se fecha sozinha.
+//  - "Requerer novo"        → o que veio não serve: o envio é descartado, o
+//                             pedido continua pendente/visível e um andamento
+//                             avisa o cliente pra reenviar.
+//  - "Cancelar pedido"      → não precisa mais: o pedido vira 'cancelado' e sai
+//                             do portal do cliente. A tarefa se fecha.
+//
+// O cliente nunca fecha o próprio pedido: ele só envia. Quem decide é a equipe.
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { CheckCircle2, Clock, FileText, Loader2, RotateCcw, XCircle } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { supabase } from "@/lib/supabase";
+import type { TarefaComJoins } from "@/lib/tarefas/types";
+import { lerLista, lerUm } from "@/lib/leitura";
+
+interface Props {
+  tarefa: TarefaComJoins;
+  onUpdated: () => void;
+}
+
+interface EnvioCliente {
+  id: string;
+  nome_arquivo: string | null;
+  storage_path: string | null;
+}
+
+export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
+  const solicId = (tarefa.metadata as { origem_solicitacao_documento_id?: string } | null)
+    ?.origem_solicitacao_documento_id;
+  const [status, setStatus] = useState<string | null>(null);
+  const [envios, setEnvios] = useState<Array<EnvioCliente>>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [agindo, setAgindo] = useState<"conferir" | "requerer" | "cancelar" | null>(null);
+  const [modo, setModo] = useState<null | "requerer" | "cancelar">(null);
+  const [motivo, setMotivo] = useState("");
+
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      if (!solicId) { setCarregando(false); return; }
+      try {
+        const sol = await lerUm<{ status: string }>(
+          supabase.from("solicitacoes_documento").select("status").eq("id", solicId).maybeSingle(),
+          "solicitação",
+        );
+        // envios do cliente ainda a conferir
+        const docs = await lerLista<EnvioCliente>(
+          supabase
+            .from("documentos")
+            .select("id, nome_arquivo, storage_path")
+            .eq("solicitacao_id", solicId)
+            .is("conferido_em", null)
+            .order("created_at", { ascending: false }),
+          "envios do cliente",
+        );
+        if (!vivo) return;
+        setStatus(sol?.status ?? null);
+        setEnvios(docs);
+      } catch (e) {
+        console.error("acompanhamento solicitação cliente:", e);
+      } finally {
+        if (vivo) setCarregando(false);
+      }
+    })();
+    return () => { vivo = false; };
+  }, [solicId]);
+
+  async function visualizar(d: EnvioCliente) {
+    if (!d.storage_path) return;
+    const { data, error } = await supabase.storage.from("documentos").createSignedUrl(d.storage_path, 60);
+    if (error || !data) { toast.error("Não consegui abrir o arquivo"); return; }
+    window.open(data.signedUrl, "_blank");
+  }
+
+  async function conferir() {
+    const envio = envios[0];
+    if (!solicId || !envio || agindo) return;
+    setAgindo("conferir");
+    try {
+      const { error } = await supabase.rpc("conferir_envio_cliente", {
+        p_documento_id: envio.id,
+        p_solicitacao_id: solicId,
+      });
+      if (error) throw error;
+      toast.success("Conferido — pedido atendido");
+      onUpdated();
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Não consegui conferir");
+    } finally { setAgindo(null); }
+  }
+
+  async function confirmarModo() {
+    if (!solicId || !modo || agindo) return;
+    setAgindo(modo);
+    try {
+      if (modo === "requerer") {
+        const { error } = await supabase.rpc("requerer_novo_documento_cliente", {
+          p_solicitacao_id: solicId,
+          p_motivo: motivo.trim() || null,
+        });
+        if (error) throw error;
+        toast.success("Pedimos um novo documento ao cliente");
+      } else {
+        // "Cancelar pedido" = dispensar: usa a RPC oficial revogar_solicitacao
+        // (exige motivo). A tarefa se fecha pelo gatilho (status→dispensado).
+        const { error } = await supabase.rpc("revogar_solicitacao", {
+          p_id: solicId,
+          p_motivo: motivo.trim() || "Documento não é mais necessário.",
+        });
+        if (error) throw error;
+        toast.success("Pedido cancelado");
+      }
+      setModo(null); setMotivo("");
+      onUpdated();
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Não consegui concluir");
+    } finally { setAgindo(null); }
+  }
+
+  if (!solicId) return null;
+
+  const resolvido = status && status !== "pendente";
+  const temEnvio = envios.length > 0;
+
+  return (
+    <div className="space-y-2 rounded-md border p-3 bg-muted/20 text-sm">
+      <div className="flex items-center gap-2">
+        <FileText className="h-4 w-4 text-[var(--gold)]" />
+        <span className="font-medium">Documento pedido ao cliente</span>
+      </div>
+
+      {carregando ? (
+        <p className="text-xs text-muted-foreground flex items-center gap-1">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> carregando…
+        </p>
+      ) : resolvido ? (
+        <p className="text-xs text-muted-foreground flex items-center gap-1">
+          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+          Pedido {status === "dispensado" ? "cancelado" : "atendido"}.
+        </p>
+      ) : (
+        <>
+          {temEnvio ? (
+            <div className="rounded-md border border-border bg-background px-3 py-2">
+              <p className="text-xs text-muted-foreground mb-1">O cliente enviou — a conferir:</p>
+              {envios.map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => void visualizar(d)}
+                  className="flex items-center gap-1.5 text-sm text-foreground hover:underline"
+                >
+                  <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{d.nome_arquivo ?? "Documento"}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5" /> Aguardando o cliente enviar pelo portal.
+            </p>
+          )}
+
+          {modo ? (
+            <div className="space-y-2">
+              <Textarea
+                rows={3}
+                autoFocus
+                placeholder={modo === "requerer"
+                  ? "O que precisa ser reenviado? (o cliente vê esta mensagem)"
+                  : "Motivo do cancelamento (opcional)"}
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+              />
+              <div className="flex gap-2">
+                <Button size="sm" variant="ghost" disabled={agindo !== null} onClick={() => { setModo(null); setMotivo(""); }}>
+                  Voltar
+                </Button>
+                <Button size="sm" disabled={agindo !== null} onClick={() => void confirmarModo()}>
+                  {agindo ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : null}
+                  {modo === "requerer" ? "Requerer novo documento" : "Cancelar o pedido"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={!temEnvio || agindo !== null} onClick={() => void conferir()}>
+                {agindo === "conferir" ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5 mr-1" />}
+                Conferido
+              </Button>
+              <Button size="sm" variant="outline" disabled={!temEnvio || agindo !== null} onClick={() => setModo("requerer")}>
+                <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                Requerer novo
+              </Button>
+              <Button size="sm" variant="outline" disabled={agindo !== null} onClick={() => setModo("cancelar")}>
+                <XCircle className="h-3.5 w-3.5 mr-1" />
+                Cancelar pedido
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
