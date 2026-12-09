@@ -2,6 +2,10 @@
 -- acompanhamento (como no parceiro). As ações (conferido / requerer novo /
 -- cancelar) vivem nessa tarefa, não soltas no documento.
 --
+-- NOTA: o corpo de _solicitacao_cliente_cria_tarefa é SUBSTITUÍDO adiante no
+-- mesmo lote (migration 22), que troca o fallback de rótulo por
+-- documento_tipo_label() — fonte única com o e-mail do notify-coleta. Partir da 22.
+--
 -- Espelha migration_solicitacao_interna_responsavel (a tarefa "Providenciar
 -- documentos"): mesma convenção de origem_ref 'solicitacao:<id>', e a tarefa se
 -- fecha sozinha quando a solicitação sai de 'pendente' (atendido/cancelado).

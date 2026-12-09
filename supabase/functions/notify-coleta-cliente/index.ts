@@ -74,7 +74,15 @@ serve(async (req) => {
     const email = s.casos?.clientes?.usuarios?.email;
     if (!email) return jsonResponse({ enviado: false, motivo: "cliente sem acesso ao portal (sem e-mail)" });
 
-    const docs = s.tipos && s.tipos.length > 0 ? s.tipos.map((t) => t.label || t.tipo).join(", ") : (s.tipo ?? "documento");
+    let docs: string;
+    if (s.tipos && s.tipos.length > 0) {
+      docs = s.tipos.map((t) => t.label || t.tipo).join(", ");
+    } else {
+      // Fallback de tipo único: a MESMA fonte do título da tarefa (gatilho SQL),
+      // public.documento_tipo_label — antes o e-mail mandava o slug cru.
+      const { data: lbl } = await admin.rpc("documento_tipo_label", { p_tipo: s.tipo ?? null });
+      docs = (lbl as string | null) ?? "documento";
+    }
     const marca = await marcaDoEscritorio(admin, s.escritorio_id);
     const { assunto, html, texto } = montarPedidoAoCliente({
       clienteNome: s.casos?.clientes?.nome ?? null,
