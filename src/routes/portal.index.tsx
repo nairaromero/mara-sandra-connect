@@ -58,7 +58,18 @@ interface Solicitacao {
   id: string;
   descricao: string | null;
   tipo: string | null;
+  // lista de documentos do pedido [{tipo, label}] — o label já é o nome amigável
+  tipos: Array<{ tipo: string; label: string }> | null;
   prazo_at: string | null;
+}
+
+// Nome amigável do pedido: a descrição, senão os rótulos dos documentos, senão o tipo.
+function rotuloPedido(s: Solicitacao): string {
+  const desc = s.descricao?.trim();
+  if (desc) return desc;
+  const labels = (s.tipos ?? []).map((t) => t.label).filter(Boolean);
+  if (labels.length > 0) return labels.join(", ");
+  return s.tipo || "Documento";
 }
 interface Processo {
   esfera: string;
@@ -181,7 +192,7 @@ function PortalInicio() {
             lerLista<Solicitacao>(
               supabase
                 .from("solicitacoes_documento")
-                .select("id, descricao, tipo, prazo_at")
+                .select("id, descricao, tipo, tipos, prazo_at")
                 .eq("caso_id", caso.id)
                 .eq("status", "pendente")
                 .order("data_solicitacao", { ascending: true }),
@@ -349,7 +360,7 @@ function PortalInicio() {
                       return (
                         <li key={s.id} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm">
                           <div className="min-w-0">
-                            <div className="font-medium">{s.descricao?.trim() || s.tipo || "Documento"}</div>
+                            <div className="font-medium">{rotuloPedido(s)}</div>
                             {s.prazo_at && <div className="text-xs text-muted-foreground">Prazo: {dataBR(s.prazo_at)}</div>}
                           </div>
                           {enviado ? (
