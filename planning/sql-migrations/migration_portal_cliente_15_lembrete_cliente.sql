@@ -1,5 +1,9 @@
 -- Portal do cliente (fase 2) — LEMBRETE automático de perícia/audiência ao CLIENTE.
 --
+-- NOTA: lembretes_cliente_pendentes() é SUBSTITUÍDA adiante no mesmo lote
+-- (migration 18, que soma `and c.contato_cliente`). Reexecutar ESTA isolada
+-- voltaria a lembrar clientes de casos com o contato desligado — partir da 18.
+--
 -- Igual ao parceiro (migration_comunicacao_eventos_direta): job diário envia
 -- sozinho. Perícia = última sexta antes (pericia_data_lembrete); audiência =
 -- véspera (audiencia_data_lembrete). Diferença: vai ao CLIENTE por E-MAIL

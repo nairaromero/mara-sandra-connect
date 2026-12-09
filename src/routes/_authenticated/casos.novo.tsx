@@ -555,9 +555,12 @@ function NovoCasoPage() {
           parceiro_id: parceiroId,
           tipo_beneficio: values.tipo_beneficio,
           natureza: values.natureza,
-          // Cliente nosso (interno) nasce com contato LIGADO; caso de parceiro,
-          // só se o parceiro autorizou no cadastro.
-          contato_cliente: souParceiro ? !!values.autoriza_contato_cliente : true,
+          // Fonte da verdade é "tem parceiro?", não "quem criou". Caso COM
+          // parceiro só nasce com contato se o PRÓPRIO parceiro autorizou no
+          // cadastro; interno criando p/ um parceiro nasce DESLIGADO (a equipe
+          // pede a autorização depois, pedir_autorizacao_contato). Cliente
+          // nosso (sem parceiro) nasce ligado.
+          contato_cliente: parceiroId ? souParceiro && !!values.autoriza_contato_cliente : true,
           fase: "analise",
           status: "em_analise",
           observacoes: values.observacoes_caso ? values.observacoes_caso.trim() || null : null,

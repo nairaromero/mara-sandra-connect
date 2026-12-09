@@ -11,7 +11,7 @@
 // Secrets: RESEND_API_KEY, APP_BASE_URL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
-import { exigirUsuarioOuSistema } from "../_shared/auth.ts";
+import { exigirRecurso, exigirUsuarioOuSistema } from "../_shared/auth.ts";
 import { marcaDoEscritorio, remetente } from "../_shared/marca.ts";
 import { emailConfigurado, enviarEmail } from "../_shared/email.ts";
 import { montarEnvioDaEquipe, montarPedidoAoCliente } from "../_shared/coleta-cliente-email.ts";
@@ -52,6 +52,11 @@ serve(async (req) => {
 
   // ---- Pedido → avisa o CLIENTE ----
   if (solicitacaoId) {
+    // Lemos a linha com service role (joins + e-mail), mas o ACESSO é conferido
+    // com a sessão de quem chamou: a RLS dela tem de enxergar a solicitação,
+    // senão é 404 — igual a um id que não existe (sistema/HMAC passa direto).
+    const acesso = await exigirRecurso(quem, "solicitacoes_documento", solicitacaoId);
+    if (acesso) return acesso;
     const { data, error } = await admin
       .from("solicitacoes_documento")
       .select("id, escritorio_id, tipo, tipos, status, visivel_cliente, prazo_at, casos:caso_id(id, contato_cliente, clientes:cliente_id(nome, usuarios:usuario_id(id, email)))")
@@ -84,6 +89,10 @@ serve(async (req) => {
 
   // ---- Envio → avisa a EQUIPE ----
   if (documentoId) {
+    // Mesmo freio: o chamador (cliente/interno/parceiro) só segue se a RLS dele
+    // enxerga o documento; cross-escritório vira 404. Sistema/HMAC passa direto.
+    const acesso = await exigirRecurso(quem, "documentos", documentoId);
+    if (acesso) return acesso;
     const { data, error } = await admin
       .from("documentos")
       .select("id, nome_arquivo, solicitacao_id, uploaded_by, escritorio_id, autor:usuarios!documentos_uploaded_by_fkey(tipo), casos:caso_id(id, clientes:cliente_id(nome), responsavel:responsavel_id(id, nome, email))")

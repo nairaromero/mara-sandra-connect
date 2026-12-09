@@ -1,5 +1,10 @@
 -- Portal do cliente (fase 0) — parte 5/6: RLS.
 --
+-- NOTA: casos_select é SUBSTITUÍDA adiante no mesmo lote (migration 18, que
+-- soma `and contato_cliente` ao ramo do cliente) e documentos_select pela 16
+-- (ramo uploaded_by = auth.uid()). Reexecutar ESTA isolada reverteria o gate de
+-- contato — partir sempre da versão da 16/18.
+--
 -- Adiciona o ramo do cliente nas policies PERMISSIVAS de leitura (OR), espelhando
 -- o ramo do parceiro, e ESTENDE a restritiva do andamento para o cliente também
 -- furar o "só interno". Reaplicável: ALTER POLICY grava o mesmo valor sem erro.

@@ -1,5 +1,10 @@
 -- Portal do cliente (fase 0) — parte 3/6: ponte cliente↔login + funções-túnel.
 --
+-- NOTA: caso_do_cliente é SUBSTITUÍDA adiante no mesmo lote (migration 18), que
+-- adiciona o gate `and c.contato_cliente`. Reexecutar ESTA isolada reverteria o
+-- liga/desliga do contato (o cliente voltaria a ver o caso com contato off) —
+-- partir sempre da versão da 18.
+--
 -- Uma fonte de verdade para "o cliente logado alcança isto": caso_do_cliente /
 -- sou_este_cliente. Toda policy do cliente passa por elas, e elas passam por
 -- portal_cliente_ativo() — então DESLIGAR o módulo corta o acesso na hora.

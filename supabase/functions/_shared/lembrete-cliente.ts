@@ -16,7 +16,6 @@ export interface DadosLembrete {
   natureza?: string | null; // 'judicial' | 'admin' — só para rotular a perícia
   quando: string; // já formatado em Brasília pelo SQL, ou "a confirmar"
   local: string | null;
-  tipo_beneficio?: string | null;
   marca_nome: string; // nome do escritório, para a assinatura
 }
 

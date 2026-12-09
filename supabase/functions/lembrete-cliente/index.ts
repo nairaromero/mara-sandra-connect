@@ -33,7 +33,6 @@ interface Pendente {
   quando: string;
   local: string | null;
   natureza: string | null;
-  tipo_beneficio: string | null;
 }
 
 serve(async (req) => {
@@ -68,7 +67,6 @@ serve(async (req) => {
       natureza: r.natureza,
       quando: r.quando,
       local: r.local,
-      tipo_beneficio: r.tipo_beneficio,
       marca_nome: marca.nome,
     });
     const res = await enviarEmail({ de: remetente(marca), para: r.email, assunto, html, texto });
