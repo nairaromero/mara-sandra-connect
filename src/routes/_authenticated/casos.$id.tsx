@@ -6550,6 +6550,12 @@ function SolicitarDocBotao(props: {
             body: { solicitacao_id: solicId },
           })
           .catch((err) => console.error("notify-solicitacao-doc falhou", err));
+        // "Pedir ao cliente": avisa o cliente por e-mail (a function decide se envia).
+        if (pedirCliente) {
+          supabase.functions
+            .invoke("notify-coleta-cliente", { body: { solicitacao_id: solicId } })
+            .catch((err) => console.error("notify-coleta-cliente falhou", err));
+        }
       }
 
       setTipo("");

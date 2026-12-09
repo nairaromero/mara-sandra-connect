@@ -128,7 +128,7 @@ function EnviarDocumento(props: { casoId: string; solicitacaoId: string | null; 
       const path = `${props.casoId}/${crypto.randomUUID()}-${safe}`;
       const up = await supabase.storage.from("documentos").upload(path, file);
       if (up.error) throw up.error;
-      const { error } = await supabase.rpc("cliente_enviar_documento", {
+      const { data: docId, error } = await supabase.rpc("cliente_enviar_documento", {
         p_caso_id: props.casoId,
         p_storage_path: path,
         p_nome: file.name,
@@ -136,6 +136,10 @@ function EnviarDocumento(props: { casoId: string; solicitacaoId: string | null; 
         p_solicitacao_id: props.solicitacaoId,
       });
       if (error) throw error;
+      // Avisa a equipe por e-mail (fire-and-forget; a function decide se envia).
+      if (docId) {
+        supabase.functions.invoke("notify-coleta-cliente", { body: { documento_id: docId } }).catch(() => {});
+      }
       toast.success("Documento enviado! A equipe vai conferir.");
       props.onEnviado();
     } catch (err) {
