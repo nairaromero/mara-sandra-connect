@@ -26,6 +26,16 @@ alter policy solicitacoes_select on public.solicitacoes_documento
     or (public.caso_do_cliente(caso_id) and visivel_cliente)
   );
 
+-- 3b) O cliente também vê os DOCUMENTOS que ELE MESMO enviou (pra mostrar
+--     "enviado — em conferência" no portal), além dos compartilhados com ele.
+alter policy documentos_select on public.documentos
+  using (
+    (select public.is_interno())
+    or (public.caso_do_parceiro(caso_id) and visivel_parceiro)
+    or (public.caso_do_cliente(caso_id) and visivel_cliente)
+    or (public.caso_do_cliente(caso_id) and uploaded_by = (select auth.uid()))
+  );
+
 -- 4) Storage: o cliente pode SUBIR arquivo no próprio caso (espelha a do
 --    parceiro). O caminho é '<caso_id>/<arquivo>'.
 drop policy if exists documentos_insert_cliente on storage.objects;

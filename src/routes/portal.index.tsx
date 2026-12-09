@@ -3,16 +3,17 @@
 // visivel_cliente), perícias (pericias_do_caso) e documentos compartilhados.
 // Somente leitura. Nada aqui decide acesso: isso é no banco.
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarClock, Download, FileText, Loader2, MapPin } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { CalendarClock, Download, FileText, Loader2, MapPin, UploadCloud } from "lucide-react";
 import { clienteSemAceite } from "@shared/termos";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/supabase";
 import { lerLista } from "@/lib/leitura";
-import { chaveDiaBR, dataHoraBR, hojeChaveBR } from "@/lib/fuso";
+import { chaveDiaBR, dataBR, dataHoraBR, hojeChaveBR } from "@/lib/fuso";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/portal/")({
   component: PortalInicio,
@@ -49,6 +50,15 @@ interface Documento {
   created_at: string | null;
   download_cliente: boolean;
   storage_path: string | null;
+  visivel_cliente: boolean;
+  solicitacao_id: string | null;
+  conferido_em: string | null;
+}
+interface Solicitacao {
+  id: string;
+  descricao: string | null;
+  tipo: string | null;
+  prazo_at: string | null;
 }
 interface Processo {
   esfera: string;
@@ -59,6 +69,7 @@ interface CasoCompleto {
   andamentos: Array<Andamento>;
   pericias: Array<Pericia>;
   documentos: Array<Documento>;
+  solicitacoes: Array<Solicitacao>;
   processos: Array<Processo>;
 }
 
@@ -91,6 +102,45 @@ function soStatus(status: string | null): string {
   return (status && STATUS_ROTULO[status]) || "Em andamento";
 }
 
+// O cliente envia um documento pedido: sobe o arquivo ao Storage (policy do
+// cliente) e registra a metadata pela RPC (entra "a conferir"). A equipe confere.
+function EnviarDocumento(props: { casoId: string; solicitacaoId: string; tipo: string | null; onEnviado: () => void }) {
+  const [enviando, setEnviando] = useState(false);
+  async function handle(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setEnviando(true);
+    try {
+      const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-100);
+      const path = `${props.casoId}/${crypto.randomUUID()}-${safe}`;
+      const up = await supabase.storage.from("documentos").upload(path, file);
+      if (up.error) throw up.error;
+      const { error } = await supabase.rpc("cliente_enviar_documento", {
+        p_caso_id: props.casoId,
+        p_storage_path: path,
+        p_nome: file.name,
+        p_tipo: props.tipo ?? "outro",
+        p_solicitacao_id: props.solicitacaoId,
+      });
+      if (error) throw error;
+      toast.success("Documento enviado! A equipe vai conferir.");
+      props.onEnviado();
+    } catch (err) {
+      toast.error("Não consegui enviar", { description: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setEnviando(false);
+    }
+  }
+  return (
+    <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted">
+      <input type="file" className="hidden" onChange={handle} disabled={enviando} />
+      {enviando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
+      Enviar
+    </label>
+  );
+}
+
 function PortalInicio() {
   const { usuario } = useAuth();
   const [dados, setDados] = useState<Array<CasoCompleto> | null>(null);
@@ -108,7 +158,7 @@ function PortalInicio() {
       );
       const montados = await Promise.all(
         casos.map(async (caso): Promise<CasoCompleto> => {
-          const [andamentos, periciasRaw, documentos, processos] = await Promise.all([
+          const [andamentos, periciasRaw, documentos, solicitacoes, processos] = await Promise.all([
             lerLista<Andamento>(
               supabase
                 .from("andamentos")
@@ -122,10 +172,20 @@ function PortalInicio() {
             lerLista<Documento>(
               supabase
                 .from("documentos")
-                .select("id, nome_arquivo, tipo, created_at, download_cliente, storage_path")
+                .select("id, nome_arquivo, tipo, created_at, download_cliente, storage_path, visivel_cliente, solicitacao_id, conferido_em")
                 .eq("caso_id", caso.id)
                 .order("created_at", { ascending: false }),
               "documentos",
+            ),
+            // pedidos de documento feitos AO cliente (a RLS já filtra visivel_cliente)
+            lerLista<Solicitacao>(
+              supabase
+                .from("solicitacoes_documento")
+                .select("id, descricao, tipo, prazo_at")
+                .eq("caso_id", caso.id)
+                .eq("status", "pendente")
+                .order("data_solicitacao", { ascending: true }),
+              "solicitações",
             ),
             lerLista<Processo>(supabase.rpc("processos_do_caso", { p_caso_id: caso.id }), "processos"),
           ]);
@@ -136,7 +196,7 @@ function PortalInicio() {
           const pericias = periciasRaw
             .filter((p) => p.start_at && chaveDiaBR(p.start_at) >= hoje)
             .sort((a, b) => (a.start_at! < b.start_at! ? -1 : 1));
-          return { caso, andamentos, pericias, documentos, processos };
+          return { caso, andamentos, pericias, documentos, solicitacoes, processos };
         }),
       );
       if (montado.current) setDados(montados);
@@ -207,7 +267,7 @@ function PortalInicio() {
           .map((g) => (
             <section key={g.key} className="space-y-4">
               <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.label}</h2>
-              {g.itens.map(({ caso, andamentos, pericias, documentos, processos }) => (
+              {g.itens.map(({ caso, andamentos, pericias, documentos, solicitacoes, processos }) => (
           <Card key={caso.id}>
             <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 space-y-1">
@@ -278,12 +338,38 @@ function PortalInicio() {
                 )}
               </section>
 
-              {/* Documentos */}
-              {documentos.length > 0 && (
+              {/* Documentos pedidos — o escritório pediu, o cliente envia aqui */}
+              {solicitacoes.length > 0 && (
+                <section className="space-y-2">
+                  <h2 className="text-sm font-semibold">Documentos pedidos</h2>
+                  <p className="text-xs text-muted-foreground">O escritório precisa destes documentos — envie por aqui.</p>
+                  <ul className="space-y-2">
+                    {solicitacoes.map((s) => {
+                      const enviado = documentos.find((d) => d.solicitacao_id === s.id && !d.conferido_em);
+                      return (
+                        <li key={s.id} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm">
+                          <div className="min-w-0">
+                            <div className="font-medium">{s.descricao?.trim() || s.tipo || "Documento"}</div>
+                            {s.prazo_at && <div className="text-xs text-muted-foreground">Prazo: {dataBR(s.prazo_at)}</div>}
+                          </div>
+                          {enviado ? (
+                            <span className="shrink-0 text-xs text-muted-foreground">Enviado — em conferência</span>
+                          ) : (
+                            <EnviarDocumento casoId={caso.id} solicitacaoId={s.id} tipo={s.tipo} onEnviado={() => void carregar()} />
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
+
+              {/* Documentos compartilhados COM o cliente (os que ele enviou não entram aqui) */}
+              {documentos.filter((d) => d.visivel_cliente).length > 0 && (
                 <section className="space-y-2">
                   <h2 className="text-sm font-semibold">Documentos</h2>
                   <ul className="space-y-2">
-                    {documentos.map((d) => (
+                    {documentos.filter((d) => d.visivel_cliente).map((d) => (
                       <li key={d.id} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">
                         <span className="flex min-w-0 items-center gap-2">
                           <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
