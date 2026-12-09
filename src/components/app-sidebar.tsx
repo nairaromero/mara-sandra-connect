@@ -184,12 +184,12 @@ export function AppSidebar() {
       let total = count || 0;
       // Parceiro: pedidos de autorização de contato também contam como tarefa.
       if (!isInterno) {
-        const { count: aut } = await supabase
+        const { count: aut, error: autErr } = await supabase
           .from("casos")
           .select("id", { count: "exact", head: true })
           .not("contato_pedido_em", "is", null)
           .eq("contato_cliente", false);
-        total += aut || 0;
+        if (!autErr) total += aut || 0;
       }
       if (vivo) setDocBadge(total);
     }

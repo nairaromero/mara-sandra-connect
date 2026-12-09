@@ -3,6 +3,10 @@
 // crua — melhor do que sumir.
 
 export const ROTULO_ACAO: Record<string, string> = {
+  "caso.contato_cliente": "Ligou/desligou o contato com o cliente",
+  "caso.contato_pedido": "Pediu autorização de contato ao parceiro",
+  "caso.contato_pedido_cancelado": "Cancelou o pedido de autorização de contato",
+  "caso.contato_respondido": "Parceiro respondeu à autorização de contato",
   "suporte.solicitar": "Pediu acesso de suporte",
   "suporte.aprovar": "Aprovou o acesso de suporte",
   "suporte.recusar": "Recusou o acesso de suporte",
