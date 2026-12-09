@@ -15,6 +15,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Check,
   ClipboardList,
   MessageSquare,
   DollarSign,
@@ -267,6 +268,8 @@ interface Documento {
   // Solicitação que este documento cumpre (N:1) — um cumprimento pode ter
   // vários arquivos (frente/verso, várias páginas).
   solicitacao_id?: string | null;
+  // Envio do cliente pelo portal: null = a conferir; preenchido = equipe conferiu.
+  conferido_em?: string | null;
   created_at: string;
 }
 
@@ -292,6 +295,8 @@ interface SolicitacaoDocumento {
   processo_admin_id: string | null;
   processo_judicial_id: string | null;
   responsavel_id: string | null;
+  // Aparece no portal do cliente (Documentos pedidos).
+  visivel_cliente: boolean;
 }
 
 interface AnaliseTecnica {
@@ -4542,6 +4547,24 @@ function TabDocumentos(props: TabDocumentosProps) {
     }
   }
 
+  // Confere um documento que o CLIENTE enviou pelo portal: marca conferido e,
+  // se veio de um pedido, atende a solicitação (conferir_envio_cliente no banco).
+  async function conferirEnvio(doc: Documento) {
+    try {
+      const resp = await supabase.rpc("conferir_envio_cliente", {
+        p_documento_id: doc.id,
+        p_solicitacao_id: doc.solicitacao_id ?? null,
+      });
+      if (resp.error) throw resp.error;
+      toast.success(doc.solicitacao_id ? "Conferido — pedido atendido" : "Documento conferido");
+      onChange();
+    } catch (err) {
+      console.error(err);
+      const errObj = err as { message?: string };
+      toast.error(errObj.message || "Erro ao conferir");
+    }
+  }
+
   async function baixarSelecionados() {
     if (docsSelecionados.size === 0) return;
     const alvos = lista.filter((d) => docsSelecionados.has(d.id));
@@ -5449,9 +5472,27 @@ function TabDocumentos(props: TabDocumentosProps) {
                               );
                             })()}
                           </p>
+                          {d.autor?.tipo === "cliente" && !d.conferido_em && (
+                            <span className="mt-1 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                              enviado pelo cliente — a conferir
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
+                        {/* Envio do cliente pelo portal: a equipe confere antes
+                            de fechar o pedido (conferir_envio_cliente). */}
+                        {isInterno && pode("casos:editar") && d.autor?.tipo === "cliente" && !d.conferido_em && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => void conferirEnvio(d)}
+                            title="Conferir o que o cliente enviou e atender o pedido"
+                          >
+                            <Check className="h-4 w-4 mr-1.5" />
+                            Conferir
+                          </Button>
+                        )}
                         {/* Visualizar: parceiro (botao com rotulo) e interno
                             (so icone, pra nao lotar a linha de acoes). */}
                         <Button
@@ -6348,6 +6389,9 @@ function SolicitarDocBotao(props: {
   // Frente do pedido: "" = não escolheu · "sem" = cliente sem processo ·
   // "admin:<id>" / "judicial:<id>". Decide a coluna do kanban (card #357).
   const [processoToken, setProcessoToken] = useState("");
+  // Pedir ao cliente: aparece no portal dele (Documentos pedidos), onde ele
+  // mesmo envia. Independe do parceiro — a equipe escolhe a cada pedido.
+  const [pedirCliente, setPedirCliente] = useState(false);
   const [internos, setInternos] = useState<
     Array<{ id: string; nome: string | null; email: string | null }>
   >([]);
@@ -6441,6 +6485,7 @@ function SolicitarDocBotao(props: {
           responsavel_id: responsavelId || null,
           ...processoDoToken(processoToken),
           prazo_at: prazoIsoBase ? fimDoDiaBR(prazoIsoBase).toISOString() : null,
+          visivel_cliente: pedirCliente,
         })
         .select("id")
         .single();
@@ -6473,6 +6518,7 @@ function SolicitarDocBotao(props: {
       setOrigem("externa");
       setPrazo("");
       setResponsavelId("");
+      setPedirCliente(false);
       setAberto(false);
       onChange();
     } catch (err) {
@@ -6565,6 +6611,15 @@ function SolicitarDocBotao(props: {
   ]}
 />
           </div>
+          {origem === "externa" && (
+            <label className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+              <span className="text-sm">
+                Pedir ao cliente
+                <span className="block text-xs text-muted-foreground">Aparece no portal do cliente, onde ele mesmo envia.</span>
+              </span>
+              <Switch checked={pedirCliente} onCheckedChange={setPedirCliente} aria-label="Pedir ao cliente" />
+            </label>
+          )}
           {origem === "interna" && (
             <div>
               <Label className="text-xs">Responsável na equipe (obrigatório)</Label>

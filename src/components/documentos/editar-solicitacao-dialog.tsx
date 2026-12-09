@@ -35,6 +35,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -63,6 +64,8 @@ export interface SolicitacaoEditavel {
   processo_admin_id?: string | null;
   processo_judicial_id?: string | null;
   responsavel_id?: string | null;
+  // Aparece no portal do cliente (Documentos pedidos).
+  visivel_cliente?: boolean | null;
 }
 
 export function EditarSolicitacaoDialog(props: {
@@ -79,6 +82,7 @@ export function EditarSolicitacaoDialog(props: {
   const [salvando, setSalvando] = useState(false);
   const [processoToken, setProcessoToken] = useState("");
   const [responsavelId, setResponsavelId] = useState("");
+  const [pedirCliente, setPedirCliente] = useState(false);
   const [frentes, setFrentes] = useState<Array<{ token: string; rotulo: string }> | null>(null);
   const [internos, setInternos] = useState<
     Array<{ id: string; nome: string | null; email: string | null }>
@@ -99,6 +103,7 @@ export function EditarSolicitacaoDialog(props: {
       setDescricao(solic.descricao ?? "");
     }
     setResponsavelId(solic.responsavel_id ?? "");
+    setPedirCliente(solic.visivel_cliente ?? false);
     setProcessoToken(
       tokenDoProcesso({
         processo_admin_id: solic.processo_admin_id ?? null,
@@ -197,6 +202,7 @@ export function EditarSolicitacaoDialog(props: {
           prazo_at: prazoIsoBase ? fimDoDiaBR(prazoIsoBase).toISOString() : null,
           ...processoDoToken(processoToken),
           responsavel_id: responsavelId || null,
+          visivel_cliente: pedirCliente,
         })
         .eq("id", solic.id);
       if (resp.error) throw resp.error;
@@ -253,6 +259,15 @@ export function EditarSolicitacaoDialog(props: {
               </p>
             )}
           </div>
+          {origem !== "interna" && (
+            <label className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+              <span className="text-sm">
+                Pedir ao cliente
+                <span className="block text-xs text-muted-foreground">Aparece no portal do cliente, onde ele mesmo envia.</span>
+              </span>
+              <Switch checked={pedirCliente} onCheckedChange={setPedirCliente} aria-label="Pedir ao cliente" />
+            </label>
+          )}
           {origem === "interna" && (
             <div>
               <Label className="text-xs">Responsável na equipe (obrigatório)</Label>
