@@ -1,7 +1,7 @@
 import { prazoEmDiasNesteHorario } from "@/lib/tarefas/prazo-em-dias";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { cpfValido } from "@shared/documento-campos";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -36,6 +36,14 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Selecao } from "@/components/ui/selecao";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   PreencherComDocumentos,
   type ArquivoLido,
@@ -102,6 +110,8 @@ const schema = z.object({
   tipo_beneficio: z.string().min(1, "Selecione o tipo de benefício"),
   natureza: z.enum(["previdenciario", "civel"]),
   cliente_interno: z.boolean().optional(),
+  // o parceiro autoriza (ou não) a gente a entrar em contato com o cliente
+  autoriza_contato_cliente: z.boolean().optional(),
   parceiro_id: z.string().optional().or(z.literal("")),
   tarefa_responsavel_id: z.string().optional().or(z.literal("")),
   observacoes_caso: z.string().max(1000).optional().or(z.literal("")),
@@ -134,7 +144,8 @@ interface PostgresError {
 }
 
 function NovoCasoPage() {
-  const { usuario, pode } = useAuth();
+  const { usuario, pode, escritorio } = useAuth();
+  const marcaEscritorio = escritorio?.marca?.nome_exibicao?.trim() || "o escritório";
   const tiposBeneficio = useTiposBeneficio();
   const navigate = useNavigate();
   const [parceiros, setParceiros] = useState<Array<ParceiroOption>>([]);
@@ -142,6 +153,9 @@ function NovoCasoPage() {
     Array<{ id: string; nome: string | null; email: string | null }>
   >([]);
   const [submitting, setSubmitting] = useState(false);
+  // Pop-up: o parceiro confirma a autorização de contato ao salvar.
+  const [confirmarContatoAberto, setConfirmarContatoAberto] = useState(false);
+  const contatoConfirmadoRef = useRef(false);
   // Os documentos sobem um por vez: sem contador o botao fica girando calado
   // por vários segundos quando o cadastro traz muitos anexos (Naira, 2026-09-07).
   const [progressoUpload, setProgressoUpload] = useState<{ feito: number; total: number } | null>(
@@ -221,6 +235,7 @@ function NovoCasoPage() {
       tipo_beneficio: "",
       natureza: "previdenciario",
       cliente_interno: false,
+      autoriza_contato_cliente: false,
       parceiro_id: "",
       tarefa_responsavel_id: "",
       observacoes_caso: "",
@@ -450,6 +465,14 @@ function NovoCasoPage() {
       }
     }
 
+    // Parceiro autorizando o contato com o cliente: confirma no pop-up antes de criar.
+    const souParceiro = usuario.tipo === "parceiro";
+    if (souParceiro && values.autoriza_contato_cliente && !contatoConfirmadoRef.current) {
+      setConfirmarContatoAberto(true);
+      return;
+    }
+    contatoConfirmadoRef.current = false;
+
     setSubmitting(true);
     try {
       const cpfDigits = values.cpf.replace(/\D/g, "");
@@ -532,6 +555,9 @@ function NovoCasoPage() {
           parceiro_id: parceiroId,
           tipo_beneficio: values.tipo_beneficio,
           natureza: values.natureza,
+          // Cliente nosso (interno) nasce com contato LIGADO; caso de parceiro,
+          // só se o parceiro autorizou no cadastro.
+          contato_cliente: souParceiro ? !!values.autoriza_contato_cliente : true,
           fase: "analise",
           status: "em_analise",
           observacoes: values.observacoes_caso ? values.observacoes_caso.trim() || null : null,
@@ -1078,6 +1104,34 @@ function NovoCasoPage() {
                   />
                 )}
 
+                {!isInterno && (
+                  <FormField
+                    control={form.control}
+                    name="autoriza_contato_cliente"
+                    render={({ field }) => (
+                      <FormItem className="sm:col-span-2 flex flex-row items-start gap-2 space-y-0 rounded-md border p-3 bg-muted/30">
+                        <FormControl>
+                          <input
+                            type="checkbox"
+                            checked={field.value === true}
+                            onChange={(e) => field.onChange(e.target.checked)}
+                            className="h-4 w-4 mt-0.5"
+                          />
+                        </FormControl>
+                        <div className="space-y-0.5 leading-none">
+                          <FormLabel className="text-sm cursor-pointer">
+                            Autorizo {marcaEscritorio} a entrar em contato com meu cliente
+                          </FormLabel>
+                          <p className="text-xs text-muted-foreground">
+                            Libera o acompanhamento pelo portal e os avisos ao cliente (perícias,
+                            pedidos de documento). Sem isso, o escritório não entra em contato com ele.
+                          </p>
+                        </div>
+                      </FormItem>
+                    )}
+                  />
+                )}
+
                 {isInterno && !clienteInternoWatch && (
                   <FormField
                     control={form.control}
@@ -1298,6 +1352,35 @@ function NovoCasoPage() {
             </div>
           </form>
         </Form>
+
+        {/* Pop-up: o parceiro confirma a autorização de contato ao salvar. */}
+        <Dialog open={confirmarContatoAberto} onOpenChange={setConfirmarContatoAberto}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Confirmar contato com o cliente</DialogTitle>
+              <DialogDescription>
+                Você está autorizando {marcaEscritorio} a entrar em contato com o seu cliente
+                — portal, avisos de perícia e pedidos de documento. Você está certo disso?
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setConfirmarContatoAberto(false)} disabled={submitting}>
+                Não
+              </Button>
+              <Button
+                onClick={() => {
+                  setConfirmarContatoAberto(false);
+                  contatoConfirmadoRef.current = true;
+                  void form.handleSubmit(onSubmit)();
+                }}
+                disabled={submitting}
+              >
+                Sim, autorizo
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
         {/* Dialog do Google Drive Picker */}
         {isInterno && (
           <DrivePickerDialog

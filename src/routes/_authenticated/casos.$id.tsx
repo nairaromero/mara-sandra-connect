@@ -216,6 +216,8 @@ interface Caso {
   atrasados_estimados: number | null;
   tramitacao_id: string | null;
   observacoes: string | null;
+  // Liga/desliga TODO o contato com o cliente neste caso (portal, pedidos, avisos).
+  contato_cliente: boolean;
   // Dono do caso: toda tarefa automática do caso nasce pra essa pessoa
   // (public.responsavel_tarefa_caso). Null = cai no padrão do escritório.
   responsavel_id: string | null;
@@ -1080,6 +1082,7 @@ function CasoDetalhePage() {
           <TabsContent value="documentos" className="mt-4">
             <TabDocumentos
               casoId={casoId}
+              contatoCliente={caso.contato_cliente}
               tipoBeneficio={caso.tipo_beneficio ?? null}
               documentos={documentos}
               solicitacoes={solicitacoes}
@@ -1419,47 +1422,90 @@ function CasoHeader(props: CasoHeaderProps) {
 // Liga/desliga os lembretes por e-mail do cliente, pela EQUIPE, no perfil do
 // cliente. Lê/grava pela RPC do escritório; aparece só quando o cliente já tem
 // acesso ao portal (usuario_id). O cliente pede; a equipe decide.
-function LembretesClienteControle(props: { clienteId: string }) {
-  const [estado, setEstado] = useState<{ tem_acesso: boolean; recebe: boolean } | null>(null);
-  const [salvando, setSalvando] = useState(false);
+// Liga/desliga do CONTATO com o cliente neste caso (mestre), na Visão geral.
+// Desligado = o cliente não vê este caso no portal nem recebe pedidos/avisos
+// (o banco fecha tudo por caso_do_cliente). Os lembretes por e-mail ficam como
+// sub-opção, só quando o contato está ligado e o cliente tem acesso ao portal.
+function ContatoClienteControle(props: { caso: Caso; clienteId: string; onChange: () => void }) {
+  const [contato, setContato] = useState(props.caso.contato_cliente);
+  const [salvandoContato, setSalvandoContato] = useState(false);
+  const [lembrete, setLembrete] = useState<{ tem_acesso: boolean; recebe: boolean } | null>(null);
+  const [salvandoLembrete, setSalvandoLembrete] = useState(false);
+
+  useEffect(() => {
+    setContato(props.caso.contato_cliente);
+  }, [props.caso.contato_cliente]);
 
   useEffect(() => {
     let vivo = true;
     void supabase.rpc("get_lembrete_cliente_escritorio", { p_cliente_id: props.clienteId }).then(({ data, error }) => {
       if (!vivo || error) return;
       const row = Array.isArray(data) ? data[0] : data;
-      setEstado(row ? { tem_acesso: row.tem_acesso === true, recebe: row.recebe === true } : null);
+      setLembrete(row ? { tem_acesso: row.tem_acesso === true, recebe: row.recebe === true } : null);
     });
     return () => {
       vivo = false;
     };
   }, [props.clienteId]);
 
-  async function alternar(v: boolean) {
-    setSalvando(true);
-    const { error } = await supabase.rpc("set_lembrete_cliente_escritorio", { p_cliente_id: props.clienteId, p_receber: v });
-    setSalvando(false);
+  async function alternarContato(v: boolean) {
+    setSalvandoContato(true);
+    const { error } = await supabase.rpc("set_contato_cliente", { p_caso_id: props.caso.id, p_ativo: v });
+    setSalvandoContato(false);
     if (error) {
       toast.error("Não consegui salvar", { description: error.message });
       return;
     }
-    setEstado((e) => (e ? { ...e, recebe: v } : e));
+    setContato(v);
+    toast.success(v ? "Contato com o cliente ligado." : "Contato com o cliente desligado.");
+    props.onChange();
+  }
+
+  async function alternarLembrete(v: boolean) {
+    setSalvandoLembrete(true);
+    const { error } = await supabase.rpc("set_lembrete_cliente_escritorio", { p_cliente_id: props.clienteId, p_receber: v });
+    setSalvandoLembrete(false);
+    if (error) {
+      toast.error("Não consegui salvar", { description: error.message });
+      return;
+    }
+    setLembrete((e) => (e ? { ...e, recebe: v } : e));
     toast.success(v ? "Lembretes por e-mail ligados para o cliente." : "Lembretes por e-mail desligados para o cliente.");
   }
 
-  if (!estado || !estado.tem_acesso) return null;
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2">
-      <div className="min-w-0">
-        <div className="text-sm font-medium">Lembretes por e-mail</div>
-        <div className="text-xs text-muted-foreground">Avisamos o cliente antes das perícias e audiências.</div>
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2">
+        <div className="min-w-0">
+          <div className="text-sm font-medium">Contato com o cliente</div>
+          <div className="text-xs text-muted-foreground">
+            {contato
+              ? "O cliente acompanha pelo portal e recebe pedidos e avisos."
+              : "Desligado — o cliente não vê este caso no portal, nem recebe pedidos ou avisos."}
+          </div>
+        </div>
+        <Switch
+          checked={contato}
+          disabled={salvandoContato}
+          onCheckedChange={(v) => void alternarContato(v === true)}
+          aria-label="Contato com o cliente"
+        />
       </div>
-      <Switch
-        checked={estado.recebe}
-        disabled={salvando}
-        onCheckedChange={(v) => void alternar(v === true)}
-        aria-label="Lembretes por e-mail do cliente"
-      />
+
+      {contato && lembrete?.tem_acesso && (
+        <div className="ml-4 flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2">
+          <div className="min-w-0">
+            <div className="text-sm font-medium">Lembretes por e-mail</div>
+            <div className="text-xs text-muted-foreground">Avisamos o cliente antes das perícias e audiências.</div>
+          </div>
+          <Switch
+            checked={lembrete.recebe}
+            disabled={salvandoLembrete}
+            onCheckedChange={(v) => void alternarLembrete(v === true)}
+            aria-label="Lembretes por e-mail do cliente"
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -1871,7 +1917,9 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
             {/* O controle aparece só quando o cliente já tem acesso ao portal —
                 quem decide isso é a RPC do próprio componente (tem_acesso), que
                 devolve null e não renderiza nada quando não há acesso. */}
-            {isInterno && pode("casos:editar") && <LembretesClienteControle clienteId={cliente.id} />}
+            {isInterno && pode("casos:editar") && (
+              <ContatoClienteControle caso={caso} clienteId={cliente.id} onChange={onChange} />
+            )}
             {!isInterno && (
               // Parceiro: a mesma peça da equipe; Alterar continua write-only via dialog.
               <div className="pt-2 border-t flex items-center justify-between gap-2">
@@ -3863,6 +3911,8 @@ function TabAndamentos(props: TabAndamentosProps) {
 
 interface TabDocumentosProps {
   casoId: string;
+  /** Contato com o cliente ligado neste caso: libera o "Pedir ao cliente". */
+  contatoCliente: boolean;
   /** Tipo de benefício do caso: sugere o modelo de contrato do ZapSign (#522). */
   tipoBeneficio: string | null;
   documentos: Array<Documento>;
@@ -3884,6 +3934,7 @@ interface TabDocumentosProps {
 function TabDocumentos(props: TabDocumentosProps) {
   const {
     casoId,
+    contatoCliente,
     tipoBeneficio,
     documentos,
     solicitacoes,
@@ -5628,6 +5679,7 @@ function TabDocumentos(props: TabDocumentosProps) {
             {isInterno && podeEscrever("solicitacoes_documento") && (
               <SolicitarDocBotao
                 casoId={casoId}
+                contatoCliente={contatoCliente}
                 usuarioId={usuarioId}
                 processosAdmin={processosAdmin}
                 processosJudiciais={processosJudiciais}
@@ -6327,13 +6379,14 @@ function UploadDoc(props: {
 
 function SolicitarDocBotao(props: {
   casoId: string;
+  contatoCliente: boolean;
   usuarioId: string | null;
   processosAdmin: Array<ProcessoAdmin>;
   processosJudiciais: Array<ProcessoJudicial>;
   processosCarregados: boolean;
   onChange: () => void;
 }) {
-  const { casoId, usuarioId, processosAdmin, processosJudiciais, processosCarregados, onChange } =
+  const { casoId, contatoCliente, usuarioId, processosAdmin, processosJudiciais, processosCarregados, onChange } =
     props;
   const [aberto, setAberto] = useState(false);
   const [tipo, setTipo] = useState("");
@@ -6582,7 +6635,7 @@ function SolicitarDocBotao(props: {
   ]}
 />
           </div>
-          {origem === "externa" && (
+          {origem === "externa" && contatoCliente && (
             <label className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
               <span className="text-sm">
                 Pedir ao cliente
@@ -6590,6 +6643,12 @@ function SolicitarDocBotao(props: {
               </span>
               <Switch checked={pedirCliente} onCheckedChange={setPedirCliente} aria-label="Pedir ao cliente" />
             </label>
+          )}
+          {origem === "externa" && !contatoCliente && (
+            <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+              O contato com o cliente está desligado neste caso — para pedir direto a ele pelo portal,
+              ligue "Contato com o cliente" na aba Visão geral.
+            </p>
           )}
           {origem === "interna" && (
             <div>

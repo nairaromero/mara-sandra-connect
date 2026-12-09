@@ -122,6 +122,8 @@ export const RPC: Record<string, Exigencia> = {
   vincular_publicacao_dje: { permissao: "casos:editar" },
   // a equipe liga/desliga os lembretes por e-mail do cliente (perfil no caso)
   set_lembrete_cliente_escritorio: { permissao: "casos:editar" },
+  // a equipe liga/desliga TODO o contato com o cliente neste caso (Visão geral)
+  set_contato_cliente: { permissao: "casos:editar" },
   // a equipe confere o documento que o cliente enviou pelo portal e atende o pedido
   conferir_envio_cliente: { permissao: "casos:editar" },
   // na tarefa de acompanhamento: pedir um novo documento ao cliente
