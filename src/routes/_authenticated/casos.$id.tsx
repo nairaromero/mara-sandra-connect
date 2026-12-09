@@ -1407,11 +1407,6 @@ function CasoHeader(props: CasoHeaderProps) {
         <EtiquetasCliente clienteId={cliente.id} isInterno={isInterno} podeEditar={isInterno && pode("casos:editar")} />
         {/* Linha 3: nascimento/idade, CPF e senha MEU INSS à mão (copiáveis). */}
         <IdentidadeClienteLinha cliente={cliente} isInterno={isInterno} />
-        {/* Lembretes por e-mail do cliente — controle da EQUIPE (só se o cliente
-            tem acesso ao portal e o módulo está ligado). O cliente não controla. */}
-        {isInterno && pode("casos:editar") && integracoes.tem("portal_cliente") === true && (
-          <LembretesClienteControle clienteId={cliente.id} />
-        )}
       </CardHeader>
     </Card>
   );
@@ -1869,6 +1864,10 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
                 )}
               </div>
             )}
+            {/* O controle aparece só quando o cliente já tem acesso ao portal —
+                quem decide isso é a RPC do próprio componente (tem_acesso), que
+                devolve null e não renderiza nada quando não há acesso. */}
+            {isInterno && pode("casos:editar") && <LembretesClienteControle clienteId={cliente.id} />}
             {!isInterno && (
               // Parceiro: a mesma peça da equipe; Alterar continua write-only via dialog.
               <div className="pt-2 border-t flex items-center justify-between gap-2">
