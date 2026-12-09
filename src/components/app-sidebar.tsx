@@ -181,7 +181,17 @@ export function AppSidebar() {
       // as internas e divergia da lista.
       if (!isInterno) q = q.neq("origem", "interna");
       const { count } = await q;
-      if (vivo) setDocBadge(count || 0);
+      let total = count || 0;
+      // Parceiro: pedidos de autorização de contato também contam como tarefa.
+      if (!isInterno) {
+        const { count: aut } = await supabase
+          .from("casos")
+          .select("id", { count: "exact", head: true })
+          .not("contato_pedido_em", "is", null)
+          .eq("contato_cliente", false);
+        total += aut || 0;
+      }
+      if (vivo) setDocBadge(total);
     }
     calc();
     const t = setInterval(calc, 60000);

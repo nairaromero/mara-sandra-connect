@@ -699,10 +699,6 @@ function CasoDetalhePage() {
 
   const [caso, setCaso] = useState<Caso | null>(null);
   const [cliente, setCliente] = useState<Cliente | null>(null);
-  // TODOS os casos do cliente (inclui o atual) — para o seletor de casos.
-  const [casosCliente, setCasosCliente] = useState<
-    Array<{ id: string; tipo_beneficio: string | null; status: string | null }>
-  >([]);
   const [parceiro, setParceiro] = useState<ParceiroLite | null>(null);
   const [parceirosDisponiveis, setParceirosDisponiveis] = useState<Array<ParceiroLite>>([]);
   const [andamentos, setAndamentos] = useState<Array<Andamento>>([]);
@@ -814,7 +810,7 @@ function CasoDetalhePage() {
 
       // Segunda onda: so o que depende do cliente_id/parceiro_id, que acabaram
       // de chegar no caso.
-      const [clienteResp, casosResp, parceiroResp] = await Promise.all([
+      const [clienteResp, parceiroResp] = await Promise.all([
         supabase
           .from("clientes")
           .select(
@@ -822,13 +818,6 @@ function CasoDetalhePage() {
           )
           .eq("id", casoData.cliente_id)
           .maybeSingle(),
-        // Todos os casos do cliente (inclui o atual). RLS ja filtra o que o
-        // usuario pode ver (parceiro so os dele).
-        supabase
-          .from("casos")
-          .select("id, tipo_beneficio, status, created_at")
-          .eq("cliente_id", casoData.cliente_id)
-          .order("created_at", { ascending: true }),
         casoData.parceiro_id
           ? supabase
               .from("usuarios")
@@ -840,18 +829,6 @@ function CasoDetalhePage() {
 
       if (clienteResp.error) throw clienteResp.error;
       setCliente((clienteResp.data || null) as Cliente | null);
-
-      // Erro aqui NÃO pode virar "o cliente só tem este caso": o `?? []`
-      // sozinho escondia a falha e o seletor de casos sumia da tela, como se
-      // os outros casos tivessem sido apagados (revisão 2026-09-10).
-      if (casosResp.error) throw casosResp.error;
-      setCasosCliente(
-        (casosResp.data as Array<{
-          id: string;
-          tipo_beneficio: string | null;
-          status: string | null;
-        }>) ?? [],
-      );
 
       if (parceiroResp) {
         if (parceiroResp.error) throw parceiroResp.error;
@@ -1045,49 +1022,6 @@ function CasoDetalhePage() {
               isInterno={isInterno}
               onChange={carregar}
             />
-            {casosCliente.length > 1 && (
-              <div className="mt-4 rounded-lg border border-border bg-card p-4">
-                <h3 className="mb-1 text-sm font-semibold">Casos deste cliente</h3>
-                <p className="mb-3 text-xs text-muted-foreground">
-                  Clique em um benefício para ver os andamentos daquele caso. O destacado é o que
-                  você está vendo agora.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {casosCliente.map((oc) => {
-                    const atual = oc.id === casoId;
-                    const label = oc.tipo_beneficio ?? "(sem benefício)";
-                    const status = (oc.status ?? "").replace(/_/g, " ");
-                    if (atual) {
-                      return (
-                        <span
-                          key={oc.id}
-                          className="inline-flex items-center gap-2 rounded-md border border-gold/50 bg-gold-soft/40 px-3 py-1.5 text-sm font-medium text-foreground shadow-sm"
-                          title="Caso atual"
-                        >
-                          {label}
-                          <span className="text-[10px] uppercase tracking-wide text-foreground/60">
-                            atual
-                          </span>
-                        </span>
-                      );
-                    }
-                    return (
-                      <Link
-                        key={oc.id}
-                        to="/casos/$id"
-                        params={{ id: oc.id }}
-                        search={{ tab: "andamentos" }}
-                        className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted/60"
-                        title={"Ver andamentos: " + label + " (" + status + ")"}
-                      >
-                        {label}
-                        <span className="text-xs capitalize text-muted-foreground">{status}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </TabsContent>
 
           <TabsContent value="documentos" className="mt-4">
