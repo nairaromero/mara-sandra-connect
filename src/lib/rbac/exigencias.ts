@@ -124,6 +124,8 @@ export const RPC: Record<string, Exigencia> = {
   set_lembrete_cliente_escritorio: { permissao: "casos:editar" },
   // a equipe liga/desliga TODO o contato com o cliente neste caso (Visão geral)
   set_contato_cliente: { permissao: "casos:editar" },
+  // caso com parceiro: a equipe PEDE autorização ao parceiro antes de ligar
+  pedir_autorizacao_contato: { permissao: "casos:editar" },
   // a equipe confere o documento que o cliente enviou pelo portal e atende o pedido
   conferir_envio_cliente: { permissao: "casos:editar" },
   // na tarefa de acompanhamento: pedir um novo documento ao cliente

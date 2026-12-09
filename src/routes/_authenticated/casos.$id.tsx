@@ -218,6 +218,9 @@ interface Caso {
   observacoes: string | null;
   // Liga/desliga TODO o contato com o cliente neste caso (portal, pedidos, avisos).
   contato_cliente: boolean;
+  // Pedido de autorização de contato pendente (equipe → parceiro). Null = sem pedido.
+  contato_pedido_em: string | null;
+  contato_pedido_por: string | null;
   // Dono do caso: toda tarefa automática do caso nasce pra essa pessoa
   // (public.responsavel_tarefa_caso). Null = cai no padrão do escritório.
   responsavel_id: string | null;
@@ -987,6 +990,14 @@ function CasoDetalhePage() {
           />
         )}
 
+        {usuario?.tipo === "parceiro" && caso.contato_pedido_em && !caso.contato_cliente && (
+          <BannerAutorizacaoContato
+            casoId={casoId}
+            clienteNome={cliente.nome}
+            onRespondido={carregar}
+          />
+        )}
+
         <Tabs value={aba} onValueChange={setAba} className="w-full">
           {/* Tabs em uma unica linha com scroll horizontal em telas estreitas.
               Evita o efeito de "linhas quebradas" desorganizadas. */}
@@ -1419,22 +1430,19 @@ function CasoHeader(props: CasoHeaderProps) {
   );
 }
 
-// Liga/desliga os lembretes por e-mail do cliente, pela EQUIPE, no perfil do
-// cliente. Lê/grava pela RPC do escritório; aparece só quando o cliente já tem
-// acesso ao portal (usuario_id). O cliente pede; a equipe decide.
 // Liga/desliga do CONTATO com o cliente neste caso (mestre), na Visão geral.
 // Desligado = o cliente não vê este caso no portal nem recebe pedidos/avisos
-// (o banco fecha tudo por caso_do_cliente). Os lembretes por e-mail ficam como
-// sub-opção, só quando o contato está ligado e o cliente tem acesso ao portal.
+// (o banco fecha tudo por caso_do_cliente). Caso COM parceiro: a equipe NÃO liga
+// direto — PEDE autorização ao parceiro (pedir_autorizacao_contato); ele responde
+// na tela do caso dele. Cliente nosso (sem parceiro) liga direto. Os lembretes por
+// e-mail são sub-opção, só com o contato ligado e o cliente com acesso ao portal.
 function ContatoClienteControle(props: { caso: Caso; clienteId: string; onChange: () => void }) {
-  const [contato, setContato] = useState(props.caso.contato_cliente);
-  const [salvandoContato, setSalvandoContato] = useState(false);
+  const contato = props.caso.contato_cliente;
+  const temParceiro = !!props.caso.parceiro_id;
+  const pendente = !!props.caso.contato_pedido_em && !contato;
+  const [salvando, setSalvando] = useState(false);
   const [lembrete, setLembrete] = useState<{ tem_acesso: boolean; recebe: boolean } | null>(null);
   const [salvandoLembrete, setSalvandoLembrete] = useState(false);
-
-  useEffect(() => {
-    setContato(props.caso.contato_cliente);
-  }, [props.caso.contato_cliente]);
 
   useEffect(() => {
     let vivo = true;
@@ -1448,16 +1456,27 @@ function ContatoClienteControle(props: { caso: Caso; clienteId: string; onChange
     };
   }, [props.clienteId]);
 
-  async function alternarContato(v: boolean) {
-    setSalvandoContato(true);
+  async function setContatoDireto(v: boolean) {
+    setSalvando(true);
     const { error } = await supabase.rpc("set_contato_cliente", { p_caso_id: props.caso.id, p_ativo: v });
-    setSalvandoContato(false);
+    setSalvando(false);
     if (error) {
       toast.error("Não consegui salvar", { description: error.message });
       return;
     }
-    setContato(v);
     toast.success(v ? "Contato com o cliente ligado." : "Contato com o cliente desligado.");
+    props.onChange();
+  }
+
+  async function pedirAutorizacao(pedir: boolean) {
+    setSalvando(true);
+    const { error } = await supabase.rpc("pedir_autorizacao_contato", { p_caso_id: props.caso.id, p_pedir: pedir });
+    setSalvando(false);
+    if (error) {
+      toast.error("Não consegui enviar", { description: error.message });
+      return;
+    }
+    toast.success(pedir ? "Pedido de autorização enviado ao parceiro." : "Pedido cancelado.");
     props.onChange();
   }
 
@@ -1475,22 +1494,47 @@ function ContatoClienteControle(props: { caso: Caso; clienteId: string; onChange
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2">
-        <div className="min-w-0">
+      {!temParceiro || contato ? (
+        // Cliente nosso, ou já ligado → liga/desliga direto.
+        <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2">
+          <div className="min-w-0">
+            <div className="text-sm font-medium">Contato com o cliente</div>
+            <div className="text-xs text-muted-foreground">
+              {contato
+                ? "O cliente acompanha pelo portal e recebe pedidos e avisos."
+                : "Desligado — o cliente não vê este caso no portal, nem recebe pedidos ou avisos."}
+            </div>
+          </div>
+          <Switch
+            checked={contato}
+            disabled={salvando}
+            onCheckedChange={(v) => void setContatoDireto(v === true)}
+            aria-label="Contato com o cliente"
+          />
+        </div>
+      ) : pendente ? (
+        // Caso com parceiro, desligado, pedido em aberto.
+        <div className="rounded-md border border-border bg-muted/30 px-3 py-2">
           <div className="text-sm font-medium">Contato com o cliente</div>
           <div className="text-xs text-muted-foreground">
-            {contato
-              ? "O cliente acompanha pelo portal e recebe pedidos e avisos."
-              : "Desligado — o cliente não vê este caso no portal, nem recebe pedidos ou avisos."}
+            Aguardando a autorização do parceiro — ele responde na tela do caso dele.
           </div>
+          <Button size="sm" variant="ghost" className="mt-2" disabled={salvando} onClick={() => void pedirAutorizacao(false)}>
+            Cancelar pedido
+          </Button>
         </div>
-        <Switch
-          checked={contato}
-          disabled={salvandoContato}
-          onCheckedChange={(v) => void alternarContato(v === true)}
-          aria-label="Contato com o cliente"
-        />
-      </div>
+      ) : (
+        // Caso com parceiro, desligado, sem pedido → pedir autorização.
+        <div className="rounded-md border border-border bg-muted/30 px-3 py-2">
+          <div className="text-sm font-medium">Contato com o cliente</div>
+          <div className="text-xs text-muted-foreground">
+            Desligado. Como o caso tem parceiro, para ligar é preciso a autorização dele.
+          </div>
+          <Button size="sm" className="mt-2" disabled={salvando} onClick={() => void pedirAutorizacao(true)}>
+            Pedir autorização ao parceiro
+          </Button>
+        </div>
+      )}
 
       {contato && lembrete?.tem_acesso && (
         <div className="ml-4 flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2">
@@ -1506,6 +1550,45 @@ function ContatoClienteControle(props: { caso: Caso; clienteId: string; onChange
           />
         </div>
       )}
+    </div>
+  );
+}
+
+// Banner na tela do caso do PARCEIRO: o escritório pediu autorização para entrar
+// em contato com o cliente. O parceiro autoriza (liga o contato) ou recusa.
+function BannerAutorizacaoContato(props: { casoId: string; clienteNome: string | null; onRespondido: () => void }) {
+  const [salvando, setSalvando] = useState<"sim" | "nao" | null>(null);
+  async function responder(autoriza: boolean) {
+    setSalvando(autoriza ? "sim" : "nao");
+    const { error } = await supabase.rpc("responder_autorizacao_contato", {
+      p_caso_id: props.casoId,
+      p_autoriza: autoriza,
+    });
+    setSalvando(null);
+    if (error) {
+      toast.error("Não consegui responder", { description: error.message });
+      return;
+    }
+    toast.success(autoriza ? "Contato autorizado." : "Contato recusado.");
+    props.onRespondido();
+  }
+  return (
+    <div className="space-y-2 rounded-lg border border-[var(--gold)]/40 bg-[var(--gold)]/10 p-4">
+      <div className="text-sm font-medium">O escritório pede autorização para falar com seu cliente</div>
+      <p className="text-sm text-muted-foreground">
+        Você autoriza o escritório a entrar em contato com {props.clienteNome ?? "seu cliente"} pelo
+        portal — acompanhamento, avisos de perícia e pedidos de documento?
+      </p>
+      <div className="flex gap-2">
+        <Button size="sm" disabled={salvando !== null} onClick={() => void responder(true)}>
+          {salvando === "sim" ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : null}
+          Autorizar
+        </Button>
+        <Button size="sm" variant="outline" disabled={salvando !== null} onClick={() => void responder(false)}>
+          {salvando === "nao" ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : null}
+          Recusar
+        </Button>
+      </div>
     </div>
   );
 }
