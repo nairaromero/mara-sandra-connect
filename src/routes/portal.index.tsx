@@ -113,9 +113,10 @@ function soStatus(status: string | null): string {
   return (status && STATUS_ROTULO[status]) || "Em andamento";
 }
 
-// O cliente envia um documento pedido: sobe o arquivo ao Storage (policy do
-// cliente) e registra a metadata pela RPC (entra "a conferir"). A equipe confere.
-function EnviarDocumento(props: { casoId: string; solicitacaoId: string; tipo: string | null; onEnviado: () => void }) {
+// O cliente envia um documento (pedido ou espontâneo): sobe o arquivo ao Storage
+// (policy do cliente) e registra a metadata pela RPC (entra "a conferir"). A equipe
+// confere. solicitacaoId null = envio espontâneo (sem pedido).
+function EnviarDocumento(props: { casoId: string; solicitacaoId: string | null; tipo: string | null; rotulo?: string; onEnviado: () => void }) {
   const [enviando, setEnviando] = useState(false);
   async function handle(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -147,7 +148,7 @@ function EnviarDocumento(props: { casoId: string; solicitacaoId: string; tipo: s
     <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted">
       <input type="file" className="hidden" onChange={handle} disabled={enviando} />
       {enviando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
-      Enviar
+      {props.rotulo ?? "Enviar"}
     </label>
   );
 }
@@ -374,6 +375,23 @@ function PortalInicio() {
                   </ul>
                 </section>
               )}
+
+              {/* Envio espontâneo — o cliente manda um documento sem pedido */}
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-border px-3 py-2.5">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold">Enviar um documento</h2>
+                    <p className="text-xs text-muted-foreground">Quer mandar algo que não foi pedido? Envie por aqui — a equipe confere.</p>
+                  </div>
+                  <EnviarDocumento
+                    casoId={caso.id}
+                    solicitacaoId={null}
+                    tipo={null}
+                    rotulo="Enviar um documento"
+                    onEnviado={() => void carregar()}
+                  />
+                </div>
+              </section>
 
               {/* Documentos compartilhados COM o cliente (os que ele enviou não entram aqui) */}
               {documentos.filter((d) => d.visivel_cliente).length > 0 && (

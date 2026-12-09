@@ -37,8 +37,14 @@ interface EnvioCliente {
 }
 
 export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
-  const solicId = (tarefa.metadata as { origem_solicitacao_documento_id?: string } | null)
-    ?.origem_solicitacao_documento_id;
+  const meta = tarefa.metadata as {
+    origem_solicitacao_documento_id?: string;
+    documento_espontaneo_id?: string;
+  } | null;
+  const solicId = meta?.origem_solicitacao_documento_id;
+  // Envio ESPONTÂNEO (sem pedido): a tarefa guarda o documento, não a solicitação.
+  const espId = meta?.documento_espontaneo_id;
+  const espontaneo = !solicId && !!espId;
   const [status, setStatus] = useState<string | null>(null);
   const [envios, setEnvios] = useState<Array<EnvioCliente>>([]);
   const [carregando, setCarregando] = useState(true);
@@ -49,8 +55,19 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
   useEffect(() => {
     let vivo = true;
     (async () => {
-      if (!solicId) { setCarregando(false); return; }
       try {
+        if (espId) {
+          // Envio espontâneo: a tarefa é sobre ESTE documento.
+          const doc = await lerUm<EnvioCliente & { conferido_em: string | null }>(
+            supabase.from("documentos").select("id, nome_arquivo, storage_path, conferido_em").eq("id", espId).maybeSingle(),
+            "documento",
+          );
+          if (!vivo) return;
+          setStatus(doc?.conferido_em ? "atendido" : "pendente");
+          setEnvios(doc && !doc.conferido_em ? [{ id: doc.id, nome_arquivo: doc.nome_arquivo, storage_path: doc.storage_path }] : []);
+          return;
+        }
+        if (!solicId) return;
         const sol = await lerUm<{ status: string }>(
           supabase.from("solicitacoes_documento").select("status").eq("id", solicId).maybeSingle(),
           "solicitação",
@@ -75,7 +92,7 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
       }
     })();
     return () => { vivo = false; };
-  }, [solicId]);
+  }, [solicId, espId]);
 
   async function visualizar(d: EnvioCliente) {
     if (!d.storage_path) return;
@@ -86,15 +103,15 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
 
   async function conferir() {
     const envio = envios[0];
-    if (!solicId || !envio || agindo) return;
+    if (!envio || agindo) return;
     setAgindo("conferir");
     try {
       const { error } = await supabase.rpc("conferir_envio_cliente", {
         p_documento_id: envio.id,
-        p_solicitacao_id: solicId,
+        p_solicitacao_id: solicId ?? null,
       });
       if (error) throw error;
-      toast.success("Conferido — pedido atendido");
+      toast.success(solicId ? "Conferido — pedido atendido" : "Documento conferido");
       onUpdated();
     } catch (err) {
       toast.error((err as { message?: string })?.message || "Não consegui conferir");
@@ -129,7 +146,7 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
     } finally { setAgindo(null); }
   }
 
-  if (!solicId) return null;
+  if (!solicId && !espId) return null;
 
   const resolvido = status && status !== "pendente";
   const temEnvio = envios.length > 0;
@@ -138,7 +155,7 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
     <div className="space-y-2 rounded-md border p-3 bg-muted/20 text-sm">
       <div className="flex items-center gap-2">
         <FileText className="h-4 w-4 text-[var(--gold)]" />
-        <span className="font-medium">Documento pedido ao cliente</span>
+        <span className="font-medium">{espontaneo ? "Documento enviado pelo cliente" : "Documento pedido ao cliente"}</span>
       </div>
 
       {carregando ? (
@@ -148,7 +165,7 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
       ) : resolvido ? (
         <p className="text-xs text-muted-foreground flex items-center gap-1">
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-          Pedido {status === "dispensado" ? "cancelado" : "atendido"}.
+          {espontaneo ? "Documento conferido." : `Pedido ${status === "dispensado" ? "cancelado" : "atendido"}.`}
         </p>
       ) : (
         <>
@@ -205,14 +222,19 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
                 {agindo === "conferir" ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5 mr-1" />}
                 Conferido
               </Button>
-              <Button size="sm" variant="outline" disabled={!temEnvio || agindo !== null} onClick={() => setModo("requerer")}>
-                <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                Requerer novo
-              </Button>
-              <Button size="sm" variant="outline" disabled={agindo !== null} onClick={() => setModo("cancelar")}>
-                <XCircle className="h-3.5 w-3.5 mr-1" />
-                Cancelar pedido
-              </Button>
+              {/* Requerer/Cancelar só no fluxo de PEDIDO — envio espontâneo não tem pedido. */}
+              {!espontaneo && (
+                <>
+                  <Button size="sm" variant="outline" disabled={!temEnvio || agindo !== null} onClick={() => setModo("requerer")}>
+                    <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                    Requerer novo
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={agindo !== null} onClick={() => setModo("cancelar")}>
+                    <XCircle className="h-3.5 w-3.5 mr-1" />
+                    Cancelar pedido
+                  </Button>
+                </>
+              )}
             </div>
           )}
         </>
