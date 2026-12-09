@@ -59,42 +59,67 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- 3. Opt-out do cliente (o cliente não lê/escreve a tabela direto; RPCs definer)
+-- 3. Controle pela EQUIPE (não pelo cliente): a equipe liga/desliga os lembretes
+--    no perfil do cliente, na tela do caso. O cliente pede; a equipe decide
+--    (quer conversar/mostrar a importância antes de desligar). Decisão da Naira.
 -- ---------------------------------------------------------------------------
-create or replace function public.get_lembrete_cliente()
-returns boolean language sql stable security definer set search_path to 'public', 'pg_temp'
+-- (RPCs antigas, auto-serviço do cliente, foram descartadas — o cliente não
+-- controla mais isso.)
+drop function if exists public.get_lembrete_cliente();
+drop function if exists public.set_lembrete_cliente(boolean);
+
+create or replace function public.get_lembrete_cliente_escritorio(p_cliente_id uuid)
+returns table(tem_acesso boolean, recebe boolean)
+language plpgsql stable security definer set search_path to 'public', 'pg_temp'
 as $function$
-  -- true = recebe (default/ausência ou 'sempre'); false = desligou ('nunca').
-  select not exists (
-    select 1 from public.cliente_lembrete_preferencia p
-     where p.cliente_usuario_id = (select auth.uid())
-       and p.escritorio_id = (select private.escritorio_ativo())
-       and p.modo = 'nunca'
-  )
+declare v_uid uuid; v_esc uuid;
+begin
+  if not public.is_interno() then
+    raise exception 'apenas a equipe' using errcode = '42501';
+  end if;
+  perform private.exigir_no_escritorio('public.clientes'::regclass, p_cliente_id);
+  v_esc := (select private.escritorio_ativo());
+  select cl.usuario_id into v_uid from public.clientes cl
+   where cl.id = p_cliente_id and cl.escritorio_id = v_esc;
+  if v_uid is null then
+    return query select false, false; -- cliente sem acesso ao portal
+    return;
+  end if;
+  return query select true,
+    not exists (select 1 from public.cliente_lembrete_preferencia p
+                 where p.cliente_usuario_id = v_uid and p.escritorio_id = v_esc and p.modo = 'nunca');
+end;
 $function$;
 
-create or replace function public.set_lembrete_cliente(p_receber boolean)
+create or replace function public.set_lembrete_cliente_escritorio(p_cliente_id uuid, p_receber boolean)
 returns void language plpgsql security definer set search_path to 'public', 'pg_temp'
 as $function$
+declare v_uid uuid; v_esc uuid;
 begin
-  if not public.is_cliente() then
-    raise exception 'apenas o cliente altera a própria preferência' using errcode = '42501';
+  if not public.tem_permissao('casos:editar') then
+    raise exception 'sem permissão para alterar o cliente' using errcode = '42501';
+  end if;
+  perform private.exigir_no_escritorio('public.clientes'::regclass, p_cliente_id);
+  v_esc := (select private.escritorio_ativo());
+  select cl.usuario_id into v_uid from public.clientes cl
+   where cl.id = p_cliente_id and cl.escritorio_id = v_esc;
+  if v_uid is null then
+    raise exception 'cliente sem acesso ao portal' using errcode = '42501';
   end if;
   if p_receber then
-    delete from public.cliente_lembrete_preferencia
-     where cliente_usuario_id = auth.uid() and escritorio_id = (select private.escritorio_ativo());
+    delete from public.cliente_lembrete_preferencia where cliente_usuario_id = v_uid and escritorio_id = v_esc;
   else
     insert into public.cliente_lembrete_preferencia (escritorio_id, cliente_usuario_id, modo)
-    values ((select private.escritorio_ativo()), auth.uid(), 'nunca')
+    values (v_esc, v_uid, 'nunca')
     on conflict (escritorio_id, cliente_usuario_id) do update set modo = 'nunca', atualizado_em = now();
   end if;
 end;
 $function$;
 
-revoke execute on function public.get_lembrete_cliente() from public;
-revoke execute on function public.set_lembrete_cliente(boolean) from public;
-grant execute on function public.get_lembrete_cliente() to authenticated;
-grant execute on function public.set_lembrete_cliente(boolean) to authenticated;
+revoke execute on function public.get_lembrete_cliente_escritorio(uuid) from public;
+revoke execute on function public.set_lembrete_cliente_escritorio(uuid, boolean) from public;
+grant execute on function public.get_lembrete_cliente_escritorio(uuid) to authenticated;
+grant execute on function public.set_lembrete_cliente_escritorio(uuid, boolean) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 4. Pendentes: compromissos cujo lembrete venceu e o cliente deve receber.

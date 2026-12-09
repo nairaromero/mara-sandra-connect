@@ -120,6 +120,8 @@ export const RPC: Record<string, Exigencia> = {
   resetar_permissoes_do_membro: { permissao: "equipe:gerenciar" },
   aplicar_template: { permissao: "tarefas:gerenciar" },
   vincular_publicacao_dje: { permissao: "casos:editar" },
+  // a equipe liga/desliga os lembretes por e-mail do cliente (perfil no caso)
+  set_lembrete_cliente_escritorio: { permissao: "casos:editar" },
   set_senha_meu_inss: { permissao: "senha_inss:ler" },
   // o link de assinatura do ZapSign sob demanda (#545): a mesma régua do envio
   // (`documentos:enviar`) — ou o dono do caso, que a RPC também aceita mas a

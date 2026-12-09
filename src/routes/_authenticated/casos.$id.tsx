@@ -68,6 +68,7 @@ import {
 import { descreverSolicitante } from "@/lib/documentos/solicitante";
 import { iaAnalise } from "@/lib/ia/client";
 import { supabase } from "@/lib/supabase";
+import { Switch } from "@/components/ui/switch";
 import { formatarTelefone } from "@/lib/telefone";
 import { TelefoneComPais } from "@/components/telefone-com-pais";
 import { SeletorDestinatario } from "@/components/seletor-destinatario";
@@ -1406,8 +1407,61 @@ function CasoHeader(props: CasoHeaderProps) {
         <EtiquetasCliente clienteId={cliente.id} isInterno={isInterno} podeEditar={isInterno && pode("casos:editar")} />
         {/* Linha 3: nascimento/idade, CPF e senha MEU INSS à mão (copiáveis). */}
         <IdentidadeClienteLinha cliente={cliente} isInterno={isInterno} />
+        {/* Lembretes por e-mail do cliente — controle da EQUIPE (só se o cliente
+            tem acesso ao portal e o módulo está ligado). O cliente não controla. */}
+        {isInterno && pode("casos:editar") && integracoes.tem("portal_cliente") === true && (
+          <LembretesClienteControle clienteId={cliente.id} />
+        )}
       </CardHeader>
     </Card>
+  );
+}
+
+// Liga/desliga os lembretes por e-mail do cliente, pela EQUIPE, no perfil do
+// cliente. Lê/grava pela RPC do escritório; aparece só quando o cliente já tem
+// acesso ao portal (usuario_id). O cliente pede; a equipe decide.
+function LembretesClienteControle(props: { clienteId: string }) {
+  const [estado, setEstado] = useState<{ tem_acesso: boolean; recebe: boolean } | null>(null);
+  const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    void supabase.rpc("get_lembrete_cliente_escritorio", { p_cliente_id: props.clienteId }).then(({ data, error }) => {
+      if (!vivo || error) return;
+      const row = Array.isArray(data) ? data[0] : data;
+      setEstado(row ? { tem_acesso: row.tem_acesso === true, recebe: row.recebe === true } : null);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [props.clienteId]);
+
+  async function alternar(v: boolean) {
+    setSalvando(true);
+    const { error } = await supabase.rpc("set_lembrete_cliente_escritorio", { p_cliente_id: props.clienteId, p_receber: v });
+    setSalvando(false);
+    if (error) {
+      toast.error("Não consegui salvar", { description: error.message });
+      return;
+    }
+    setEstado((e) => (e ? { ...e, recebe: v } : e));
+    toast.success(v ? "Lembretes por e-mail ligados para o cliente." : "Lembretes por e-mail desligados para o cliente.");
+  }
+
+  if (!estado || !estado.tem_acesso) return null;
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2">
+      <div className="min-w-0">
+        <div className="text-sm font-medium">Lembretes por e-mail</div>
+        <div className="text-xs text-muted-foreground">Avisamos o cliente antes das perícias e audiências.</div>
+      </div>
+      <Switch
+        checked={estado.recebe}
+        disabled={salvando}
+        onCheckedChange={(v) => void alternar(v === true)}
+        aria-label="Lembretes por e-mail do cliente"
+      />
+    </div>
   );
 }
 
