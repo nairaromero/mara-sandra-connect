@@ -119,8 +119,9 @@ create trigger trg_solicitacao_cliente_fecha
 
 -- ---------------------------------------------------------------------------
 -- 3) RPC "Requerer novo documento": o que o cliente mandou não serve. O envio
---    é marcado como conferido (sai do "a conferir") MAS o pedido continua
---    pendente e visível — o cliente reenvia. Um andamento visível avisa o porquê.
+--    NÃO é excluído (fica como registro no caso) — só sai do "a conferir"; o
+--    pedido continua pendente e visível e o cliente reenvia. O MOTIVO é
+--    obrigatório e vira um andamento visível ao cliente (explica o que refazer).
 -- ---------------------------------------------------------------------------
 create or replace function public.requerer_novo_documento_cliente(
   p_solicitacao_id uuid,
@@ -133,16 +134,22 @@ as $$
 declare
   v_caso uuid;
   v_uid uuid := auth.uid();
+  v_autor text;
+  v_motivo text := btrim(coalesce(p_motivo, ''));
 begin
   if not public.tem_permissao('casos:editar') then
     raise exception 'sem permissão' using errcode = '42501';
   end if;
   perform private.exigir_no_escritorio('public.solicitacoes_documento'::regclass, p_solicitacao_id);
+  if v_motivo = '' then
+    raise exception 'Informe o motivo para pedir um novo documento.' using errcode = 'MSC07';
+  end if;
 
   select caso_id into v_caso from public.solicitacoes_documento where id = p_solicitacao_id;
   if v_caso is null then raise exception 'solicitação sem caso'; end if;
 
-  -- marca o(s) envio(s) do cliente ainda a conferir como tratados (não atende o pedido)
+  -- O documento que veio FICA (não é excluído): só deixa de estar "a conferir",
+  -- como registro do que o cliente já mandou.
   update public.documentos
      set conferido_em = now(), conferido_por = v_uid
    where solicitacao_id = p_solicitacao_id
@@ -153,13 +160,16 @@ begin
      set status = 'pendente', visivel_cliente = true
    where id = p_solicitacao_id;
 
-  -- andamento visível ao cliente, explicando o reenvio
-  insert into public.andamentos (caso_id, origem, titulo, descricao, data_evento, visivel_cliente)
+  select nullif(btrim(u.nome), '') into v_autor from public.usuarios u where u.id = v_uid;
+
+  -- andamento visível ao cliente, com o motivo marcado no sistema (timeline)
+  insert into public.andamentos (caso_id, origem, titulo, descricao, data_evento, criado_por, visivel_cliente, metadata)
   values (
     v_caso, 'interno',
-    'Reenvio de documento solicitado',
-    coalesce(nullif(btrim(p_motivo), ''), 'Precisamos que você reenvie o documento solicitado.'),
-    now(), true
+    'Novo documento solicitado ao cliente',
+    'Pedido por ' || coalesce(v_autor, 'equipe') || '. Motivo: ' || v_motivo,
+    now(), v_uid, true,
+    jsonb_build_object('origem_solicitacao_documento_id', p_solicitacao_id, 'requerer_novo_documento', true)
   );
 end;
 $$;

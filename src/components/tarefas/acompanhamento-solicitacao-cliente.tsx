@@ -114,10 +114,10 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
         toast.success("Pedimos um novo documento ao cliente");
       } else {
         // "Cancelar pedido" = dispensar: usa a RPC oficial revogar_solicitacao
-        // (exige motivo). A tarefa se fecha pelo gatilho (status→dispensado).
+        // (exige motivo e registra o andamento). A tarefa fecha pelo gatilho.
         const { error } = await supabase.rpc("revogar_solicitacao", {
           p_id: solicId,
-          p_motivo: motivo.trim() || "Documento não é mais necessário.",
+          p_motivo: motivo.trim(),
         });
         if (error) throw error;
         toast.success("Pedido cancelado");
@@ -175,12 +175,17 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
 
           {modo ? (
             <div className="space-y-2">
+              <p className="text-xs text-muted-foreground">
+                {modo === "requerer"
+                  ? "O documento que o cliente já enviou continua guardado no caso. Explique o que precisa ser reenviado — o cliente verá esta mensagem."
+                  : "O motivo fica registrado no andamento do caso."}
+              </p>
               <Textarea
                 rows={3}
                 autoFocus
                 placeholder={modo === "requerer"
-                  ? "O que precisa ser reenviado? (o cliente vê esta mensagem)"
-                  : "Motivo do cancelamento (opcional)"}
+                  ? "Ex.: o comprovante está ilegível, reenvie uma foto nítida."
+                  : "Ex.: o cliente já entregou presencialmente."}
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
               />
@@ -188,7 +193,7 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
                 <Button size="sm" variant="ghost" disabled={agindo !== null} onClick={() => { setModo(null); setMotivo(""); }}>
                   Voltar
                 </Button>
-                <Button size="sm" disabled={agindo !== null} onClick={() => void confirmarModo()}>
+                <Button size="sm" disabled={agindo !== null || !motivo.trim()} onClick={() => void confirmarModo()}>
                   {agindo ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : null}
                   {modo === "requerer" ? "Requerer novo documento" : "Cancelar o pedido"}
                 </Button>
