@@ -148,7 +148,12 @@ serve(async (req) => {
   // Service role lê tudo; sem este filtro o e-mail juntaria todos os escritórios.
   const escritorioId = quem.tipo === "pessoa"
     ? quem.perfil.escritorio_id
-    : await escritorioDoSistema(supabase);
+    // `cru` (service role, sem escopo) — não `supabase`, que só nasce logo abaixo
+    // já dependendo deste escritorioId. `escritorioDoSistema` só lê `escritorios`
+    // (tabela global), então o client sem escopo serve. Usar `supabase` aqui era
+    // uma TDZ que só estourava no caminho do cron (o ramo `pessoa` nem o avalia),
+    // e deixou o resumo diário quebrado de 28/09 a 09/12.
+    : await escritorioDoSistema(cru);
   // Client ESCOPADO no túnel `escopado` (_shared/auth.ts): toda leitura já sai
   // com `escritorio_id` filtrado, sem depender de alguém lembrar de embrulhar a
   // query. Antes daqui havia um `doEscritorio` local, aplicado à mão em cada
