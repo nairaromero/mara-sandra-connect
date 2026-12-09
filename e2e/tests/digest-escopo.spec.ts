@@ -16,7 +16,7 @@
 import { test, expect } from "@playwright/test";
 import { ENV } from "../env";
 import { adminClient } from "../supabase-admin";
-import { chamadorComo, contaDoCanario, contaPadrao, escritorioCanario, escritorioPadrao, limpezaLocal } from "../rbac";
+import { chamadorComo, chamarComoSistema, contaDoCanario, contaPadrao, escritorioCanario, escritorioPadrao, limpezaLocal, segredoDeSistemaLocal } from "../rbac";
 
 const admin = adminClient();
 const AQUI = "[E2E digest CANARIO]";
@@ -108,5 +108,24 @@ test.describe.serial("resumo do dia: escopo do escritório", () => {
     const html = String(r.json?.html ?? "");
     expect(html, "a movimentação do escritório 1 entra").toContain(`${LA} movimentação`);
     expect(html, "nada do Canário aqui").not.toContain(AQUI);
+  });
+
+  // Regressão: o resumo diário ficou quebrado de 28/09 a 09/12 porque o cron
+  // (caminho de SISTEMA) é o único que avalia `escritorioDoSistema(...)` — e ali
+  // a function usava `supabase` antes de ele existir (TDZ), estourando 500. O
+  // caminho de admin (os dois testes acima) nunca tocava nesse ramo, por isso
+  // passava. Este teste chama COMO O CRON, que é onde o bug vivia.
+  test("o cron (caminho de sistema) monta o resumo e não estoura (regressão da TDZ)", async () => {
+    test.skip(!segredoDeSistemaLocal(), "sem MSC_SYSTEM_SECRET em supabase/functions/.env");
+
+    const r = await chamarComoSistema("digest-diario", "cron:digest-diario", { dry_run: true, horas: 24 });
+    expect(r.status, r.texto.slice(0, 200)).toBe(200);
+    expect(r.json?.dry_run, "o dry_run devolve as contagens sem enviar").toBe(true);
+    expect(r.json?.totais, "o resumo foi montado (contagens presentes)").toBeTruthy();
+    expect(String(r.json?.html ?? ""), "o dry_run devolve o HTML do e-mail").not.toHaveLength(0);
+
+    // A assinatura é POR job: a credencial de outro job não abre esta porta.
+    const errado = await chamarComoSistema("digest-diario", "digest-diario", { dry_run: true });
+    expect(errado.status, "assinatura de outro job é recusada").toBe(401);
   });
 });
