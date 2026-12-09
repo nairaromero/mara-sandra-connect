@@ -13,6 +13,8 @@ import { chaveDiaBR, dataHoraBR, hojeChaveBR } from "@/lib/fuso";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/portal/")({
   component: PortalInicio,
@@ -305,6 +307,54 @@ function PortalInicio() {
             </section>
           ))
       )}
+      <PreferenciaLembretes />
     </div>
+  );
+}
+
+// Opt-out dos lembretes por e-mail (perícia/audiência). Lê/grava a preferência
+// do próprio cliente pelas RPCs get/set_lembrete_cliente (recebe por padrão).
+function PreferenciaLembretes() {
+  const [receber, setReceber] = useState<boolean | null>(null);
+  const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    void supabase.rpc("get_lembrete_cliente").then(({ data, error }) => {
+      if (vivo && !error) setReceber(data !== false);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  async function alternar(v: boolean) {
+    setSalvando(true);
+    const { error } = await supabase.rpc("set_lembrete_cliente", { p_receber: v });
+    setSalvando(false);
+    if (error) {
+      toast.error("Não consegui salvar", { description: error.message });
+      return;
+    }
+    setReceber(v);
+    toast.success(v ? "Você vai receber os lembretes por e-mail." : "Lembretes por e-mail desligados.");
+  }
+
+  if (receber === null) return null;
+  return (
+    <Card>
+      <CardContent className="flex items-center justify-between gap-3 py-4">
+        <div className="min-w-0">
+          <div className="text-sm font-medium">Lembretes por e-mail</div>
+          <div className="text-xs text-muted-foreground">Avisamos você antes das suas perícias e audiências.</div>
+        </div>
+        <Switch
+          checked={receber}
+          disabled={salvando}
+          onCheckedChange={(v) => void alternar(v === true)}
+          aria-label="Lembretes por e-mail"
+        />
+      </CardContent>
+    </Card>
   );
 }
