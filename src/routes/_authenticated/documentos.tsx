@@ -360,7 +360,7 @@ function DocumentosPendentesPage() {
       `Excluir definitivamente esta solicitacao${nome ? " de " + nome : ""}?\n\n` +
         `"${s.tipo}"\n\n` +
         "Some do historico e nao da pra desfazer. Se a ideia e so encerrar o " +
-        "pedido, use Dispensar — ele fica registrado.",
+        "pedido, use Revogar — ele fica registrado.",
     );
     if (!ok) return;
     try {
@@ -401,8 +401,25 @@ function DocumentosPendentesPage() {
         return;
       }
     }
+    if (acaoAlvo.novoStatus === "dispensado" && !comentarioModal.trim()) {
+      toast.error("Informe o motivo da revogação");
+      return;
+    }
     setSalvandoModal(true);
     try {
+      // #323: revogar = dispensar com motivo obrigatório, pela RPC (freio no banco).
+      if (acaoAlvo.novoStatus === "dispensado") {
+        const { error } = await supabase.rpc("revogar_solicitacao", {
+          p_id: acaoAlvo.solic.id,
+          p_motivo: comentarioModal.trim(),
+        });
+        if (error) throw error;
+        window.dispatchEvent(new Event("msc:solicitacoes-mudou"));
+        toast.success("Solicitação revogada");
+        fecharAcaoModal();
+        await carregar();
+        return;
+      }
       // Pré-checagem pro parceiro: se a solicitação já foi cumprida (outra aba/
       // dispositivo), não sobe arquivo duplicado. O guard do banco barra o
       // UPDATE de qualquer forma; isto evita o upload à toa.
@@ -662,14 +679,14 @@ function DocumentosPendentesPage() {
                   ? isInterno
                     ? "Marcar como atendido"
                     : "Cumprir solicitação"
-                  : "Dispensar solicitação"}
+                  : "Revogar solicitação"}
               </DialogTitle>
               <DialogDescription>
                 {acaoAlvo && acaoAlvo.novoStatus === "atendido"
                   ? isInterno
                     ? "Marque sem arquivo (recebeu pessoalmente) ou anexe o documento."
                     : "Anexe um ou mais arquivos do documento solicitado (ex.: frente e verso). Serão renomeados automaticamente."
-                  : "Informe o motivo da dispensa (recomendado)."}
+                  : "Informe o motivo da revogação (obrigatório)."}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-3">
@@ -731,7 +748,7 @@ function DocumentosPendentesPage() {
                 <Label className="text-xs">
                   {acaoAlvo && acaoAlvo.novoStatus === "atendido"
                     ? "Observação (opcional)"
-                    : "Motivo"}
+                    : "Motivo da revogação"}
                 </Label>
                 <Textarea
                   rows={3}
@@ -1032,7 +1049,7 @@ function SolicitacaoItem(props: SolicitacaoItemProps) {
               variant="ghost"
               onClick={() => onDispensar(s)}
             >
-              Dispensar
+              Revogar
             </Button>
             {/* Editar tipo/observação — só interno. Útil sobretudo nas de
                 template (texto bruto do despacho do INSS). */}
@@ -1051,7 +1068,7 @@ function SolicitacaoItem(props: SolicitacaoItemProps) {
               variant="ghost"
               className="text-muted-foreground hover:text-destructive"
               onClick={() => onExcluir(s)}
-              title="Excluir de vez (Dispensar mantem no historico)"
+              title="Excluir de vez (Revogar mantem no historico)"
             >
               <Trash2 className="h-3 w-3" />
             </Button>

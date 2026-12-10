@@ -133,6 +133,13 @@ export const RPC: Record<string, Exigencia> = {
   // dispensar uma solicitação pendente (é o "Cancelar pedido" da tarefa do cliente)
   revogar_solicitacao: { permissao: "casos:editar" },
   set_senha_meu_inss: { permissao: "senha_inss:ler" },
+  // as outras duas RPCs da senha do Meu INSS (migration_senha_inss_parceiro_aceite,
+  // 23/11) não tinham entrado no espelho — a régua rbac-exigencias acusava.
+  get_senha_meu_inss: { permissao: "senha_inss:ler" },
+  tem_senha_meu_inss: { permissao: "senha_inss:ler" },
+  // revogar (dispensar com motivo) uma solicitação (#323): mesma régua que já
+  // rege a escrita em solicitacoes_documento.
+  revogar_solicitacao: { permissao: "casos:editar" },
   // o link de assinatura do ZapSign sob demanda (#545): a mesma régua do envio
   // (`documentos:enviar`) — ou o dono do caso, que a RPC também aceita mas a
   // tela não precisa espelhar (quem é dono já costuma ter a permissão).

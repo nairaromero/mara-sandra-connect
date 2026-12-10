@@ -4901,7 +4901,7 @@ function TabDocumentos(props: TabDocumentosProps) {
     const ok = window.confirm(
       `Excluir definitivamente a solicitacao "${s.tipo}"?\n\n` +
         "Some do historico e nao da pra desfazer. Se a ideia e so encerrar o " +
-        "pedido, use Dispensar — ele fica registrado.",
+        "pedido, use Revogar — ele fica registrado.",
     );
     if (!ok) return;
     try {
@@ -4998,8 +4998,25 @@ function TabDocumentos(props: TabDocumentosProps) {
         return;
       }
     }
+    if (acaoAlvo.novoStatus === "dispensado" && !comentarioModal.trim()) {
+      toast.error("Informe o motivo da revogação");
+      return;
+    }
     setSalvandoModal(true);
     try {
+      // #323: revogar = dispensar com motivo obrigatório, pela RPC (freio no banco).
+      if (acaoAlvo.novoStatus === "dispensado") {
+        const { error } = await supabase.rpc("revogar_solicitacao", {
+          p_id: acaoAlvo.solic.id,
+          p_motivo: comentarioModal.trim(),
+        });
+        if (error) throw error;
+        window.dispatchEvent(new Event("msc:solicitacoes-mudou"));
+        toast.success("Solicitação revogada");
+        onChange();
+        fecharAcaoModal();
+        return;
+      }
       let primeiroDocId: string | null = null;
       let enviados = 0;
       let falhas: ArquivoCumprimento[] = [];
@@ -5837,7 +5854,7 @@ function TabDocumentos(props: TabDocumentosProps) {
                           variant="ghost"
                           onClick={() => abrirAcaoModal(s, "dispensado")}
                         >
-                          Dispensar
+                          Revogar
                         </Button>
                         {/* Editar tipo/observação. Só interno: o parceiro
                             cumpre, não redefine o pedido. Útil sobretudo nas
@@ -5857,7 +5874,7 @@ function TabDocumentos(props: TabDocumentosProps) {
                           variant="ghost"
                           className="text-muted-foreground hover:text-destructive"
                           onClick={() => excluirSolicitacao(s)}
-                          title="Excluir de vez (Dispensar mantém no histórico)"
+                          title="Excluir de vez (Revogar mantém no histórico)"
                         >
                           <Trash2 className="h-3 w-3" />
                         </Button>
@@ -5961,14 +5978,14 @@ function TabDocumentos(props: TabDocumentosProps) {
                 ? isInterno
                   ? "Marcar como atendido"
                   : "Cumprir solicitação"
-                : "Dispensar solicitação"}
+                : "Revogar solicitação"}
             </DialogTitle>
             <DialogDescription>
               {acaoAlvo && acaoAlvo.novoStatus === "atendido"
                 ? isInterno
                   ? "Marque sem arquivo (recebeu pessoalmente) ou anexe o documento."
                   : "Anexe um ou mais arquivos do documento solicitado (ex.: frente e verso). Serão renomeados automaticamente."
-                : "Informe o motivo da dispensa (recomendado)."}
+                : "Informe o motivo da revogação (obrigatório)."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -6022,7 +6039,7 @@ function TabDocumentos(props: TabDocumentosProps) {
               <Label className="text-xs">
                 {acaoAlvo && acaoAlvo.novoStatus === "atendido"
                   ? "Observação (opcional)"
-                  : "Motivo"}
+                  : "Motivo da revogação"}
               </Label>
               <Textarea
                 rows={3}
@@ -6537,7 +6554,9 @@ function SolicitarDocBotao(props: {
         (itens.length > 1
           ? "Solicitação criada (" + itens.length + " documentos)"
           : "Solicitação criada") +
-          (origem === "interna" ? " — tarefa aberta pro responsável" : ""),
+          (origem === "interna"
+            ? " — tarefa aberta pro responsável"
+            : " — tarefa de acompanhamento aberta"),
       );
 
       // Notifica parceiro por email (fire-and-forget; nao bloqueia UI).
