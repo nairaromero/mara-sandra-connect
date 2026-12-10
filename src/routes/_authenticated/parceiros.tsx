@@ -981,6 +981,7 @@ function ParceirosPage() {
                         .map((p) => (
                           <div
                             key={p.id}
+                            data-parceiro-cartao
                             className="rounded-lg border border-border bg-card p-3 space-y-2"
                           >
                             <div className="flex items-start justify-between gap-2">
@@ -1017,7 +1018,7 @@ function ParceirosPage() {
                               </span>
                               <span>Tel: {formatarTelefone(p.telefone) || "—"}</span>
                             </div>
-                            <div className="flex justify-end gap-0.5 border-t border-border pt-1.5">
+                            <div className="flex flex-wrap items-center justify-end gap-0.5 border-t border-border pt-1.5">
                               {isAdmin && p.ativo && (
                                 <Button
                                   size="sm"
@@ -1052,11 +1053,12 @@ function ParceirosPage() {
                               {isAdmin && (
                                 <Button
                                   size="sm"
-                                  variant="ghost"
+                                  variant="outline"
                                   onClick={() => abrirEditar(p)}
-                                  aria-label="Editar parceiro"
+                                  title="Editar dados do parceiro (nome, e-mails, OAB, telefone, repasse)"
                                 >
-                                  <Pencil className="h-3.5 w-3.5" />
+                                  <Pencil className="h-3.5 w-3.5 mr-1" />
+                                  Editar
                                 </Button>
                               )}
                               {!ehDaEquipe(p) &&
@@ -1101,7 +1103,9 @@ function ParceirosPage() {
                             <TableHead className="w-16">Repasse</TableHead>
                             <TableHead>Telefone</TableHead>
                             <TableHead className="w-24">Status</TableHead>
-                            <TableHead className="w-36 text-right">Ações</TableHead>
+                            {/* Ações fixas à direita: na largura mínima da tabela (md) as
+                                colunas passam da tela e o "Editar" ficava fora da vista (#355). */}
+                            <TableHead className="sticky right-0 bg-card text-right">Ações</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1141,7 +1145,7 @@ function ParceirosPage() {
                                     )}
                                   </div>
                                 </TableCell>
-                                <TableCell className="text-right">
+                                <TableCell className="sticky right-0 bg-card text-right">
                                   <div className="flex justify-end gap-0.5">
                                     {isAdmin && p.ativo && (
                                       <Button
@@ -1183,11 +1187,12 @@ function ParceirosPage() {
                                     {isAdmin && (
                                       <Button
                                         size="sm"
-                                        variant="ghost"
+                                        variant="outline"
                                         onClick={() => abrirEditar(p)}
-                                        aria-label="Editar parceiro"
+                                        title="Editar dados do parceiro (nome, e-mails, OAB, telefone, repasse)"
                                       >
-                                        <Pencil className="h-3.5 w-3.5" />
+                                        <Pencil className="h-3.5 w-3.5 mr-1" />
+                                        Editar
                                       </Button>
                                     )}
                                     {!ehDaEquipe(p) &&
