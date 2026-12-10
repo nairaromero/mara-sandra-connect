@@ -42,10 +42,12 @@ serve(async (req) => {
 
   let solicitacaoId: string | null = null;
   let documentoId: string | null = null;
+  let cobranca = false;
   try {
     const body = await req.json();
     solicitacaoId = body.solicitacao_id ? String(body.solicitacao_id) : null;
     documentoId = body.documento_id ? String(body.documento_id) : null;
+    cobranca = body.cobranca === true;
   } catch {
     return jsonResponse({ error: "body json invalido" }, 400);
   }
@@ -90,6 +92,7 @@ serve(async (req) => {
       prazo: s.prazo_at ? prazoBR(s.prazo_at) : null,
       marcaNome: marca.nome,
       link: `${APP_BASE_URL}/portal`,
+      cobranca,
     });
     const res = await enviarEmail({ de: remetente(marca), para: email, assunto, html, texto });
     return jsonResponse({ enviado: res.ok, to: email, detalhe: res.ok ? undefined : `${res.status}: ${res.detalhe}` });

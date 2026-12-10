@@ -25,6 +25,22 @@ describe("pedido → avisa o cliente", () => {
     expect(s.texto).not.toContain("prazo");
     expect(s.texto).toContain("você"); // nome ausente vira genérico
   });
+
+  test("cobrança: mesmo pedido, tom de lembrete", () => {
+    const base = { clienteNome: "Maria da Silva", documentos: "CNIS", prazo: "16/12/2026", marcaNome: "Canário", link: "https://app.exemplo/portal" };
+    const normal = montarPedidoAoCliente(base);
+    const cob = montarPedidoAoCliente({ ...base, cobranca: true });
+    // tom de lembrete, mas ainda o mesmo pedido (documento + link + prazo)
+    expect(cob.assunto).toContain("Lembrete");
+    expect(cob.texto.toLowerCase()).toContain("lembrar");
+    expect(cob.texto).toContain("CNIS");
+    expect(cob.texto).toContain("16/12/2026");
+    expect(cob.html).toContain("Enviar pelo portal");
+    expect(cob.html).toContain("https://app.exemplo/portal");
+    // diferente do pedido normal
+    expect(cob.assunto).not.toBe(normal.assunto);
+    expect(normal.assunto).not.toContain("Lembrete");
+  });
 });
 
 describe("envio → avisa a equipe", () => {

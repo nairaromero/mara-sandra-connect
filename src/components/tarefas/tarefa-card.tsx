@@ -26,6 +26,7 @@ import { EtapaCumprimentoExigencia } from "@/components/tarefas/etapa-cumpriment
 import { EtapaProtocoloRealizado } from "@/components/tarefas/etapa-protocolo-realizado";
 import { OrganizacaoDocumentos } from "@/components/tarefas/organizacao-documentos";
 import { EtapaProvidenciarDocumento } from "@/components/tarefas/etapa-providenciar-documento";
+import { AcompanhamentoSolicitacaoCliente } from "@/components/tarefas/acompanhamento-solicitacao-cliente";
 import {
   descreverAutoriaStatus,
   ehAnaliseInicial,
@@ -98,6 +99,10 @@ export function TarefaCard({
   // (Naira, 2026-09-18).
   const ehProvidenciarDoc =
     (tarefa.metadata as { providenciar_documento?: boolean })?.providenciar_documento === true;
+  // Documento pedido/enviado pelo CLIENTE (portal): conferir / requerer novo /
+  // cancelar / cobrar por e-mail direto do card, sem abrir a tarefa.
+  const ehAcompClienteDoc =
+    (tarefa.metadata as { acompanhamento_cliente_doc?: boolean })?.acompanhamento_cliente_doc === true;
   // Chip "Perícia · dd/mm" / "Audiência · dd/mm": a tarefa carrega a data do
   // evento que a ancorou (pedido da Naira: dava pra saber que a tarefa era
   // SOBRE uma perícia, mas não de quando).
@@ -405,6 +410,15 @@ export function TarefaCard({
             permissão de tarefa na LINHA */}
         {podeMexerEmTarefa && ehProvidenciarDoc && (
           <EtapaProvidenciarDocumento
+            tarefa={tarefa}
+            onUpdated={onChanged ?? (() => {})}
+            compacto
+            stopPropagation
+          />
+        )}
+
+        {podeMexerEmTarefa && ehAcompClienteDoc && (
+          <AcompanhamentoSolicitacaoCliente
             tarefa={tarefa}
             onUpdated={onChanged ?? (() => {})}
             compacto

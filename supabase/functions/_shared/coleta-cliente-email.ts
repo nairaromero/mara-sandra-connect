@@ -47,24 +47,37 @@ function layout(opts: { marcaNome: string; titulo: string; corpoHtml: string; bo
 export interface EmailMontado { assunto: string; html: string; texto: string; }
 
 // Avisa o CLIENTE que o escritório pediu um documento.
+// cobranca=true → mesmo pedido, tom de LEMBRETE (o escritório está cobrando um
+// documento ainda pendente). Mesma fonte, só muda a abertura e o assunto.
 export function montarPedidoAoCliente(opts: {
   clienteNome: string | null;
   documentos: string;        // "Comprovante de residência, CNIS"
   prazo: string | null;      // "16/12/2026" (já formatado) ou null
   marcaNome: string;
   link: string;              // link do portal
+  cobranca?: boolean;
 }): EmailMontado {
   const nome = (opts.clienteNome ?? "").trim() || "você";
   const prazoLinha = opts.prazo ? ` O prazo para enviar é ${esc(opts.prazo)}.` : "";
+  const prazoTexto = opts.prazo ? ` O prazo para enviar é ${opts.prazo}.` : "";
+  const fraseHtml = opts.cobranca
+    ? `Passando para lembrar: ainda precisamos de um documento seu — <strong>${esc(opts.documentos)}</strong>.${prazoLinha} Você pode enviar pelo portal, pelo botão abaixo.`
+    : `O escritório precisa de um documento seu: <strong>${esc(opts.documentos)}</strong>.${prazoLinha} Você pode enviar pelo portal, pelo botão abaixo.`;
+  const fraseTexto = opts.cobranca
+    ? `Passando para lembrar: ainda precisamos de um documento seu — ${opts.documentos}.${prazoTexto}`
+    : `O escritório precisa de um documento seu: ${opts.documentos}.${prazoTexto}`;
+  const titulo = opts.cobranca ? "Lembrete de documento pendente" : "Documento solicitado";
   const corpo = `
     <p style="margin:0 0 12px 0;font-size:15px;">Olá, <strong>${esc(nome)}</strong>.</p>
-    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.5;">O escritório precisa de um documento seu: <strong>${esc(opts.documentos)}</strong>.${prazoLinha} Você pode enviar pelo portal, pelo botão abaixo.</p>`;
+    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.5;">${fraseHtml}</p>`;
   return {
-    assunto: `Documento solicitado — ${opts.documentos}`,
-    html: layout({ marcaNome: opts.marcaNome, titulo: "Documento solicitado", corpoHtml: corpo, botaoTexto: "Enviar pelo portal", link: opts.link }),
+    assunto: opts.cobranca
+      ? `Lembrete: documento pendente — ${opts.documentos}`
+      : `Documento solicitado — ${opts.documentos}`,
+    html: layout({ marcaNome: opts.marcaNome, titulo, corpoHtml: corpo, botaoTexto: "Enviar pelo portal", link: opts.link }),
     texto: [
       `Olá, ${nome}.`, "",
-      `O escritório precisa de um documento seu: ${opts.documentos}.${opts.prazo ? ` O prazo para enviar é ${opts.prazo}.` : ""}`,
+      fraseTexto,
       "Envie pelo portal:", opts.link, "", "--", opts.marcaNome,
     ].join("\n"),
   };

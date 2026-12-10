@@ -1,10 +1,14 @@
 // Acompanhamento de um documento PEDIDO AO CLIENTE (portal).
 //
-// Aparece dentro do TarefaSheet quando
-// tarefa.metadata.acompanhamento_cliente_doc === true.
+// Aparece no TarefaSheet e TAMBÉM inline no card da atividade (compacto), quando
+// tarefa.metadata.acompanhamento_cliente_doc === true — assim as ações do pedido
+// não exigem abrir a tarefa (igual aos outros blocos de etapa do card).
 //
 // A tarefa nasce quando o escritório liga "Pedir ao cliente" numa solicitação
 // (gatilho no banco). As ações do pedido vivem aqui, não soltas no documento:
+//  - "Cobrar por e-mail"    → reenvia o pedido ao cliente (notify-coleta-cliente,
+//                             cobranca:true) e registra a cobrança (RPC
+//                             cobrar_documento_cliente: andamento visível + 1/dia).
 //  - "Conferido"            → confere o que o cliente enviou e ATENDE o pedido
 //                             (conferir_envio_cliente). A tarefa se fecha sozinha.
 //  - "Requerer novo"        → o que veio não serve: o envio é descartado, o
@@ -15,19 +19,24 @@
 //
 // O cliente nunca fecha o próprio pedido: ele só envia. Quem decide é a equipe.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Clock, FileText, Loader2, RotateCcw, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, FileText, Loader2, RotateCcw, Send, XCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
 import type { TarefaComJoins } from "@/lib/tarefas/types";
 import { lerLista, lerUm } from "@/lib/leitura";
 
 interface Props {
   tarefa: TarefaComJoins;
   onUpdated: () => void;
+  /** no card da lista: layout enxuto, sem a moldura do sheet. */
+  compacto?: boolean;
+  /** no card, clicar nos botões não pode abrir o painel da tarefa. */
+  stopPropagation?: boolean;
 }
 
 interface EnvioCliente {
@@ -36,7 +45,12 @@ interface EnvioCliente {
   storage_path: string | null;
 }
 
-export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
+export function AcompanhamentoSolicitacaoCliente({
+  tarefa,
+  onUpdated,
+  compacto = false,
+  stopPropagation = false,
+}: Props) {
   const meta = tarefa.metadata as {
     origem_solicitacao_documento_id?: string;
     documento_espontaneo_id?: string;
@@ -48,9 +62,13 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
   const [status, setStatus] = useState<string | null>(null);
   const [envios, setEnvios] = useState<Array<EnvioCliente>>([]);
   const [carregando, setCarregando] = useState(true);
-  const [agindo, setAgindo] = useState<"conferir" | "requerer" | "cancelar" | null>(null);
+  const [agindo, setAgindo] = useState<"conferir" | "requerer" | "cancelar" | "cobrar" | null>(null);
   const [modo, setModo] = useState<null | "requerer" | "cancelar">(null);
   const [motivo, setMotivo] = useState("");
+
+  const stop = (e: MouseEvent) => {
+    if (stopPropagation) e.stopPropagation();
+  };
 
   useEffect(() => {
     let vivo = true;
@@ -118,6 +136,24 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
     } finally { setAgindo(null); }
   }
 
+  // "Cobrar": registra a cobrança (RPC: andamento visível + 1/dia) e dispara o
+  // e-mail ao cliente pelo mesmo túnel do pedido (fire-and-forget).
+  async function cobrar() {
+    if (!solicId || agindo) return;
+    setAgindo("cobrar");
+    try {
+      const { error } = await supabase.rpc("cobrar_documento_cliente", { p_solicitacao_id: solicId });
+      if (error) throw error;
+      void supabase.functions.invoke("notify-coleta-cliente", {
+        body: { solicitacao_id: solicId, cobranca: true },
+      });
+      toast.success("Cobrança enviada ao cliente por e-mail");
+      onUpdated();
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Não consegui cobrar");
+    } finally { setAgindo(null); }
+  }
+
   async function confirmarModo() {
     if (!solicId || !modo || agindo) return;
     setAgindo(modo);
@@ -150,6 +186,100 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
 
   const resolvido = status && status !== "pendente";
   const temEnvio = envios.length > 0;
+  const btnCls = compacto ? "h-7 text-xs" : undefined;
+
+  // No card: nada a mostrar enquanto carrega ou quando já resolveu (consistente
+  // com os outros blocos de etapa — EtapaProvidenciarDocumento etc.).
+  if (compacto && (carregando || resolvido)) return null;
+
+  const envioLista = temEnvio ? (
+    <div className={cn("rounded-md border border-border bg-background px-3 py-2", compacto && "px-2 py-1.5")}>
+      <p className="text-xs text-muted-foreground mb-1">O cliente enviou — a conferir:</p>
+      {envios.map((d) => (
+        <button
+          key={d.id}
+          type="button"
+          onClick={(e) => { stop(e); void visualizar(d); }}
+          className="flex items-center gap-1.5 text-sm text-foreground hover:underline"
+        >
+          <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{d.nome_arquivo ?? "Documento"}</span>
+        </button>
+      ))}
+    </div>
+  ) : (
+    <p className="text-xs text-muted-foreground flex items-center gap-1">
+      <Clock className="h-3.5 w-3.5" /> Aguardando o cliente enviar pelo portal.
+    </p>
+  );
+
+  const acoes = modo ? (
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">
+        {modo === "requerer"
+          ? "O documento que o cliente já enviou continua guardado no caso. Explique o que precisa ser reenviado — o cliente verá esta mensagem."
+          : "O motivo fica registrado no andamento do caso."}
+      </p>
+      <Textarea
+        rows={3}
+        autoFocus
+        onClick={stop}
+        placeholder={modo === "requerer"
+          ? "Ex.: o comprovante está ilegível, reenvie uma foto nítida."
+          : "Ex.: o cliente já entregou presencialmente."}
+        value={motivo}
+        onChange={(e) => setMotivo(e.target.value)}
+      />
+      <div className="flex gap-2">
+        <Button size="sm" variant="ghost" className={btnCls} disabled={agindo !== null} onClick={(e) => { stop(e); setModo(null); setMotivo(""); }}>
+          Voltar
+        </Button>
+        <Button size="sm" className={btnCls} disabled={agindo !== null || !motivo.trim()} onClick={(e) => { stop(e); void confirmarModo(); }}>
+          {agindo ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : null}
+          {modo === "requerer" ? "Requerer novo documento" : "Cancelar o pedido"}
+        </Button>
+      </div>
+    </div>
+  ) : (
+    <div className="flex flex-wrap gap-2">
+      {temEnvio && (
+        <Button size="sm" className={btnCls} disabled={agindo !== null} onClick={(e) => { stop(e); void conferir(); }}>
+          {agindo === "conferir" ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5 mr-1" />}
+          Conferido
+        </Button>
+      )}
+      {/* Requerer/Cancelar/Cobrar só no fluxo de PEDIDO — envio espontâneo não tem pedido. */}
+      {!espontaneo && (
+        <>
+          {temEnvio ? (
+            <Button size="sm" variant="outline" className={btnCls} disabled={agindo !== null} onClick={(e) => { stop(e); setModo("requerer"); }}>
+              <RotateCcw className="h-3.5 w-3.5 mr-1" />
+              Requerer novo
+            </Button>
+          ) : (
+            <Button size="sm" variant="outline" className={btnCls} disabled={agindo !== null} onClick={(e) => { stop(e); void cobrar(); }}>
+              {agindo === "cobrar" ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Send className="h-3.5 w-3.5 mr-1" />}
+              Cobrar por e-mail
+            </Button>
+          )}
+          <Button size="sm" variant="outline" className={btnCls} disabled={agindo !== null} onClick={(e) => { stop(e); setModo("cancelar"); }}>
+            <XCircle className="h-3.5 w-3.5 mr-1" />
+            Cancelar pedido
+          </Button>
+        </>
+      )}
+    </div>
+  );
+
+  // Card da atividade: enxuto, sem moldura, e os cliques não abrem o sheet.
+  if (compacto) {
+    return (
+      <div className="space-y-2 pt-1 text-sm" onClick={stop}>
+        {envioLista}
+        {acoes}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-2 rounded-md border p-3 bg-muted/20 text-sm">
@@ -169,74 +299,8 @@ export function AcompanhamentoSolicitacaoCliente({ tarefa, onUpdated }: Props) {
         </p>
       ) : (
         <>
-          {temEnvio ? (
-            <div className="rounded-md border border-border bg-background px-3 py-2">
-              <p className="text-xs text-muted-foreground mb-1">O cliente enviou — a conferir:</p>
-              {envios.map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => void visualizar(d)}
-                  className="flex items-center gap-1.5 text-sm text-foreground hover:underline"
-                >
-                  <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{d.nome_arquivo ?? "Documento"}</span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5" /> Aguardando o cliente enviar pelo portal.
-            </p>
-          )}
-
-          {modo ? (
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">
-                {modo === "requerer"
-                  ? "O documento que o cliente já enviou continua guardado no caso. Explique o que precisa ser reenviado — o cliente verá esta mensagem."
-                  : "O motivo fica registrado no andamento do caso."}
-              </p>
-              <Textarea
-                rows={3}
-                autoFocus
-                placeholder={modo === "requerer"
-                  ? "Ex.: o comprovante está ilegível, reenvie uma foto nítida."
-                  : "Ex.: o cliente já entregou presencialmente."}
-                value={motivo}
-                onChange={(e) => setMotivo(e.target.value)}
-              />
-              <div className="flex gap-2">
-                <Button size="sm" variant="ghost" disabled={agindo !== null} onClick={() => { setModo(null); setMotivo(""); }}>
-                  Voltar
-                </Button>
-                <Button size="sm" disabled={agindo !== null || !motivo.trim()} onClick={() => void confirmarModo()}>
-                  {agindo ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : null}
-                  {modo === "requerer" ? "Requerer novo documento" : "Cancelar o pedido"}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={!temEnvio || agindo !== null} onClick={() => void conferir()}>
-                {agindo === "conferir" ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5 mr-1" />}
-                Conferido
-              </Button>
-              {/* Requerer/Cancelar só no fluxo de PEDIDO — envio espontâneo não tem pedido. */}
-              {!espontaneo && (
-                <>
-                  <Button size="sm" variant="outline" disabled={!temEnvio || agindo !== null} onClick={() => setModo("requerer")}>
-                    <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                    Requerer novo
-                  </Button>
-                  <Button size="sm" variant="outline" disabled={agindo !== null} onClick={() => setModo("cancelar")}>
-                    <XCircle className="h-3.5 w-3.5 mr-1" />
-                    Cancelar pedido
-                  </Button>
-                </>
-              )}
-            </div>
-          )}
+          {envioLista}
+          {acoes}
         </>
       )}
     </div>
