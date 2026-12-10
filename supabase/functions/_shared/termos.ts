@@ -44,3 +44,35 @@ export function aceiteValido(u: SituacaoDoAceite | null | undefined): boolean {
 export function parceiroSemAceite(u: SituacaoDoAceite | null | undefined): boolean {
   return u?.tipo !== "interno" && !aceiteValido(u);
 }
+
+// ---------------------------------------------------------------------------
+// Portal do cliente (data subject). O cliente final NÃO assina DPA: ele é o
+// titular dos dados, não um prestador que recebe dado de terceiros. O que ele
+// dá é uma CIÊNCIA leve — que o escritório vai mostrar o andamento do caso
+// dele ali, só leitura. Mesma mecânica do aceite (onboarded_em + termos_versao),
+// mas versão e texto próprios: a versão do parceiro nunca colide com a do
+// cliente (são pessoas de `tipo` diferente).
+
+/** Versão da ciência do cliente. Incrementar quando o texto mudar (re-aceite). */
+export const TERMOS_CLIENTE_VERSAO = "cliente-1.0-2026-12-07";
+
+/** O texto curto que o cliente lê e confirma no primeiro acesso ao portal. */
+export const TERMOS_CLIENTE: { titulo: string; paragrafos: string[] } = {
+  titulo: "Sobre o seu acesso",
+  paragrafos: [
+    "Este é o seu espaço para acompanhar o andamento do seu caso com o escritório. O acesso é pessoal e somente de leitura.",
+    "Aqui você vê a situação do caso, as próximas perícias e os documentos que o escritório escolher compartilhar com você. Anotações internas do escritório não aparecem.",
+    "O escritório é responsável pelos seus dados e trata essas informações para conduzir o seu caso. Você pode pedir a qualquer momento para encerrar o acesso.",
+    "Ao continuar, você confirma que leu e está ciente de como este acompanhamento funciona.",
+  ],
+};
+
+/**
+ * O cliente já deu a ciência VIGENTE? Vale só para quem entra como `cliente`.
+ * Fez o primeiro acesso (onboarded_em) e a versão que aceitou é a de hoje.
+ * Sem `tipo` na linha, NÃO conta como cliente (só gateia quem é cliente).
+ */
+export function clienteSemAceite(u: SituacaoDoAceite | null | undefined): boolean {
+  if (u?.tipo !== "cliente") return false;
+  return !(!!u?.onboarded_em && u.termos_versao === TERMOS_CLIENTE_VERSAO);
+}

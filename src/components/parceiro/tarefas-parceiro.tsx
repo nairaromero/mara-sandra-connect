@@ -123,9 +123,17 @@ interface EventoParceiro {
   processo_judicial_id: string | null;
 }
 
+// Pedido de autorização de contato com o cliente (equipe → parceiro), por caso.
+interface AutorizacaoPendente {
+  id: string;
+  fase: string | null;
+  clientes: { id: string; nome: string } | null;
+}
+
 type CardKanban =
   | { kind: "solicitacao"; key: string; casoId: string; quando: string | null; s: SolicPendente }
-  | { kind: "evento"; key: string; casoId: string; quando: string; e: EventoParceiro };
+  | { kind: "evento"; key: string; casoId: string; quando: string; e: EventoParceiro }
+  | { kind: "autorizacao"; key: string; casoId: string; quando: null; a: AutorizacaoPendente };
 
 // As 3 colunas do feedback + "Casos encerrados" pra fase finalizado/
 // desconhecida. Essa quarta coluna só aparece quando tem card: senão pendência
@@ -250,6 +258,7 @@ export function TarefasParceiro() {
   const [solicitacoes, setSolicitacoes] = useState<SolicPendente[]>([]);
   const [eventos, setEventos] = useState<EventoParceiro[]>([]);
   const [cumpridas, setCumpridas] = useState<SolicCumprida[]>([]);
+  const [autorizacoes, setAutorizacoes] = useState<AutorizacaoPendente[]>([]);
   const [verCumpridas, setVerCumpridas] = useState(false);
 
   // Modal "Cumprir" — mesmo fluxo do hub /documentos, versão só-parceiro
@@ -271,7 +280,7 @@ export function TarefasParceiro() {
       // RLS, então filtra explicitamente pelo parceiro alvo (casos!inner +
       // parceiro_id). Parceiro real: o filtro é nulo e a RLS já escopa.
       const parceiroAlvo = verComo?.parceiroId ?? null;
-      const [solics, evs, feitas] = await Promise.all([
+      const [solics, evs, feitas, autoriz] = await Promise.all([
         // Pendências do parceiro: tudo que não é interna (externa + exigências
         // de template). Ordem estável pro paginado.
         buscarPaginado<SolicPendente>((ini, fim) => {
@@ -311,12 +320,24 @@ export function TarefasParceiro() {
             .order("data_atendimento", { ascending: false, nullsFirst: false })
             .limit(40);
         })(),
+        // Pedidos de autorização de contato pendentes (equipe → este parceiro).
+        (() => {
+          let aq = supabase
+            .from("casos")
+            .select("id, fase, contato_pedido_em, clientes(id, nome)")
+            .not("contato_pedido_em", "is", null)
+            .eq("contato_cliente", false);
+          if (parceiroAlvo) aq = aq.eq("parceiro_id", parceiroAlvo);
+          return aq.order("contato_pedido_em", { ascending: false });
+        })(),
       ]);
       if (evs.error) throw evs.error;
       if (feitas.error) throw feitas.error;
+      if (autoriz.error) throw autoriz.error;
       setSolicitacoes(solics);
       setEventos((evs.data ?? []) as EventoParceiro[]);
       setCumpridas((feitas.data ?? []) as unknown as SolicCumprida[]);
+      setAutorizacoes((autoriz.data ?? []) as unknown as AutorizacaoPendente[]);
     } catch (e) {
       console.error(e);
       toast.error("Falha ao carregar suas tarefas.");
@@ -356,6 +377,15 @@ export function TarefasParceiro() {
         e,
       });
     }
+    for (const a of autorizacoes) {
+      porFase.get(colunaDaFase(a.fase))!.push({
+        kind: "autorizacao",
+        key: `a:${a.id}`,
+        casoId: a.id,
+        quando: null,
+        a,
+      });
+    }
     for (const cards of porFase.values()) {
       cards.sort((a, b) => {
         if (a.quando && b.quando) return a.quando.localeCompare(b.quando);
@@ -365,7 +395,7 @@ export function TarefasParceiro() {
       });
     }
     return porFase;
-  }, [solicitacoes, eventos]);
+  }, [solicitacoes, eventos, autorizacoes]);
 
   // Colunas a renderizar: as 3 fixas sempre; "Outros" só quando tem card.
   const colunasVisiveis = useMemo(() => {
@@ -632,8 +662,10 @@ export function TarefasParceiro() {
                             })
                           }
                         />
-                      ) : (
+                      ) : c.kind === "evento" ? (
                         <CardEvento key={c.key} e={c.e} />
+                      ) : (
+                        <CardAutorizacao key={c.key} a={c.a} readOnly={readOnly} onRespondido={carregar} />
                       ),
                     )}
                   </div>
@@ -790,6 +822,48 @@ export function TarefasParceiro() {
 // ---------------------------------------------------------------------------
 // Cards
 // ---------------------------------------------------------------------------
+
+// Card de pedido de AUTORIZAÇÃO de contato com o cliente (equipe → parceiro).
+// Aparece no quadro do parceiro como as outras solicitações; ele autoriza/recusa
+// aqui mesmo (responder_autorizacao_contato).
+function CardAutorizacao(props: { a: AutorizacaoPendente; readOnly: boolean; onRespondido: () => void }) {
+  const [salvando, setSalvando] = useState<"sim" | "nao" | null>(null);
+  async function responder(autoriza: boolean) {
+    setSalvando(autoriza ? "sim" : "nao");
+    const { error } = await supabase.rpc("responder_autorizacao_contato", {
+      p_caso_id: props.a.id,
+      p_autoriza: autoriza,
+    });
+    setSalvando(null);
+    if (error) {
+      toast.error("Não consegui responder", { description: error.message });
+      return;
+    }
+    toast.success(autoriza ? "Contato autorizado." : "Contato recusado.");
+    props.onRespondido();
+  }
+  return (
+    <div className="space-y-2 rounded-lg border border-[var(--gold)]/50 bg-[var(--gold)]/10 p-3">
+      <div className="text-sm font-medium">Autorizar contato com o cliente</div>
+      <p className="text-xs text-muted-foreground">
+        O escritório quer falar com {props.a.clientes?.nome ?? "seu cliente"} pelo portal —
+        acompanhamento, avisos de perícia e pedidos de documento.
+      </p>
+      {!props.readOnly && (
+        <div className="flex gap-2">
+          <Button size="sm" disabled={salvando !== null} onClick={() => void responder(true)}>
+            {salvando === "sim" ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : null}
+            Autorizar
+          </Button>
+          <Button size="sm" variant="outline" disabled={salvando !== null} onClick={() => void responder(false)}>
+            {salvando === "nao" ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : null}
+            Recusar
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function CardSolicitacao(props: {
   s: SolicPendente;

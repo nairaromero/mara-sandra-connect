@@ -111,6 +111,12 @@ enabled = false
 [functions.resumo-parceiros]
 verify_jwt = false
 
+[functions.lembrete-cliente]
+verify_jwt = false
+
+[functions.notify-coleta-cliente]
+verify_jwt = false
+
 # cron (pg_net não manda JWT); a checagem é a assinatura de sistema
 [functions.digest-diario]
 verify_jwt = false
@@ -182,6 +188,9 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.convidar-usuario]
+verify_jwt = true
+
+[functions.convidar-cliente]
 verify_jwt = true
 
 [functions.update-parceiro]

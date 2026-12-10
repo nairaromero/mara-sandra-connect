@@ -171,7 +171,7 @@ export const TERMOS: Array<Termo> = [
     papel: "parceiro",
     definicao:
       "Advogado de fora que indica clientes e acompanha só os casos que indicou (veja casos indicados), sem acesso aos outros casos do escritório nem à equipe. A lista abaixo, lida do banco agora, mostra o que o papel permite nesses casos. Entra pelo convite feito em Parceiros, define a senha e aceita os termos no primeiro acesso; enquanto não aceita a versão atual, não recebe dado de cliente por e-mail nem por WhatsApp.",
-    veja: ["indicados", "parceria", "visivel-parceiro", "repasse", "aceite-termos", "aviso-sem-aceite"],
+    veja: ["indicados", "parceria", "visivel-parceiro", "repasse", "aceite-termos", "aviso-sem-aceite", "autorizacao-contato"],
   },
   {
     id: "interno",
@@ -179,8 +179,18 @@ export const TERMOS: Array<Termo> = [
     sinonimos: ["equipe interna", "modo interno"],
     categoria: "papeis",
     definicao:
-      "Os dois jeitos de ver o sistema. Interno é a equipe do escritório (administrador, advogado, assistente, financeiro): Tarefas é a tela inicial e o menu é completo. Parceiro vê a versão restrita aos casos dele, com Clientes como tela inicial. O papel decide o modo; o modo decide as telas.",
-    veja: ["papel", "parceiro"],
+      "Os três jeitos de ver o sistema. Interno é a equipe do escritório (administrador, advogado, assistente, financeiro): Tarefas é a tela inicial e o menu é completo. Parceiro vê a versão restrita aos casos dele, com Clientes como tela inicial. Cliente (quando o escritório liga o Portal do cliente) vê só o acompanhamento do próprio caso. O papel decide o modo; o modo decide as telas.",
+    veja: ["papel", "parceiro", "portal-cliente"],
+  },
+  {
+    id: "portal-cliente",
+    termo: "Portal do cliente",
+    sinonimos: ["versão do cliente", "acompanhamento do cliente"],
+    categoria: "papeis",
+    publico: "interno",
+    definicao:
+      "Um acesso só de leitura que o escritório PODE dar ao cliente final para acompanhar o próprio caso (situação, próximas perícias e audiências, andamentos liberados e documentos compartilhados). É opcional por escritório: liga-se como módulo em Configurações → Integrações, e desligar corta o acesso na hora. O cliente entra com o próprio e-mail por link (sem senha) e, no primeiro acesso, dá uma ciência leve — não assina DPA, porque é o titular dos dados, não um parceiro. Nunca vê anotação interna.",
+    veja: ["cliente", "interno", "visivel-cliente", "contato-cliente", "autorizacao-contato", "coleta-documentos", "aceite-termos"],
   },
   {
     id: "convite",
@@ -286,8 +296,8 @@ export const TERMOS: Array<Termo> = [
     sinonimos: ["segurado", "segurada"],
     categoria: "casos",
     definicao:
-      "A pessoa atendida. Não tem login: quem fala por ela no sistema é a equipe ou o parceiro que a indicou. Um cliente pode ter mais de um caso. O CPF é único dentro do escritório.",
-    veja: ["caso", "etiqueta"],
+      "A pessoa atendida. Por padrão não tem login — quem fala por ela no sistema é a equipe ou o parceiro que a indicou. O escritório pode dar a ela um acesso só de leitura ao próprio caso, ligando o Portal do cliente. Um cliente pode ter mais de um caso. O CPF é único dentro do escritório.",
+    veja: ["caso", "etiqueta", "portal-cliente"],
   },
   {
     id: "caso",
@@ -304,7 +314,16 @@ export const TERMOS: Array<Termo> = [
     categoria: "casos",
     definicao:
       "Onde o caso está no caminho: Análise (documentos e viabilidade), Administrativa (pedido protocolado no INSS), Judicial (ação na Justiça) e Finalizado. O kanban de Tarefas do parceiro se organiza por fase.",
-    veja: ["status-caso", "processo"],
+    veja: ["status-caso", "processo", "natureza-caso"],
+  },
+  {
+    id: "natureza-caso",
+    termo: "Natureza do caso (setor)",
+    sinonimos: ["previdenciário", "cível", "setor"],
+    categoria: "casos",
+    definicao:
+      "O setor do caso: Previdenciário (INSS/benefícios) ou Cível. O escritório marca na criação do caso. Não confundir com a fase (onde o caso está no caminho): um caso previdenciário pode estar na fase administrativa ou judicial. No Portal do cliente, os casos ficam agrupados por natureza e a caixa de um setor só aparece se o cliente tiver caso nele.",
+    veja: ["fase", "caso", "portal-cliente"],
   },
   {
     id: "status-caso",
@@ -338,7 +357,34 @@ export const TERMOS: Array<Termo> = [
     categoria: "casos",
     definicao:
       "A marca em andamentos e documentos que decide se o parceiro do caso enxerga aquilo. Vale no banco, não só na tela: sem a marca, nem pela API ele alcança. Análises técnicas são sempre internas.",
-    veja: ["parceiro", "andamento", "analise-tecnica"],
+    veja: ["parceiro", "andamento", "analise-tecnica", "visivel-cliente"],
+  },
+  {
+    id: "visivel-cliente",
+    termo: "Visível ao cliente",
+    categoria: "casos",
+    definicao:
+      "A marca em andamentos e documentos que decide se o cliente enxerga aquilo no Portal do cliente. Vale no banco (RLS), não só na tela. Andamento de fonte externa oficial (INSS, DJEN, DataJud, tribunal) entra visível sozinho; anotação interna fica oculta até o escritório liberar. Baixar o arquivo tem um freio próprio — o documento também precisa estar marcado como baixável. Espelha a marca 'Visível ao parceiro'. Mesmo marcado, nada aparece se o Contato com o cliente daquele caso estiver desligado.",
+    veja: ["portal-cliente", "contato-cliente", "visivel-parceiro", "andamento", "documento"],
+  },
+  {
+    id: "contato-cliente",
+    termo: "Contato com o cliente",
+    sinonimos: ["liga/desliga do portal", "ligar o contato", "desligar o contato"],
+    categoria: "casos",
+    publico: "interno",
+    definicao:
+      "O interruptor-mestre do Portal do cliente, por caso, na aba Visão geral. Ligado, o cliente acompanha o caso no portal e recebe pedidos e avisos; desligado, não vê nada daquele caso nem recebe nada — vale no banco (RLS), não só na tela. Cliente nosso (sem parceiro) nasce ligado. Caso de parceiro nasce com o que o parceiro autorizou, e a equipe não liga direto: pede a autorização do parceiro. Desligar continua sendo da equipe. Mudar o contato fica na trilha de auditoria.",
+    veja: ["portal-cliente", "autorizacao-contato", "visivel-cliente", "coleta-documentos"],
+  },
+  {
+    id: "autorizacao-contato",
+    termo: "Autorização de contato (parceiro)",
+    sinonimos: ["autorizar contato", "pedir autorização ao parceiro"],
+    categoria: "parceria",
+    definicao:
+      "Em caso indicado por parceiro, o escritório só liga o Portal do cliente com o aval do parceiro — é dele a relação com o cliente. A equipe pede a autorização (ou o parceiro já autoriza ao cadastrar o cliente); o pedido chega ao parceiro como tarefa, e ele autoriza ou recusa na tela do caso dele. Só o parceiro dono do caso responde: 'sim' liga o contato, 'não' mantém desligado.",
+    veja: ["contato-cliente", "portal-cliente", "parceiro"],
   },
   {
     id: "analise-tecnica",
@@ -375,8 +421,18 @@ export const TERMOS: Array<Termo> = [
     sinonimos: ["documentos pendentes", "pendência", "solicitação"],
     categoria: "casos",
     definicao:
-      "Um pedido de documento a quem pode providenciar: interna (para a equipe) ou externa (para o parceiro), à mão ou por um template de exigência — e também o pedido de troca da senha do MEU INSS. Fica pendente até ser atendida ou dispensada. É o que o kanban de Tarefas do parceiro mostra e o que a tela Documentos pendentes lista, filtrável por situação, tipo e responsável. O parceiro é avisado por e-mail; se não aceitou os termos, recebe só o aviso genérico. Pedir, atender, dispensar ou excluir é de quem edita casos; o financeiro acompanha, mas não mexe.",
-    veja: ["exigencia", "template-tarefa", "documento", "troca-senha-meu-inss", "aviso-sem-aceite"],
+      "Um pedido de documento a quem pode providenciar: interna (para a equipe) ou externa (para o parceiro ou, com o Portal do cliente ligado, para o próprio cliente), à mão ou por um template de exigência — e também o pedido de troca da senha do MEU INSS. Fica pendente até ser atendida ou dispensada. É o que o kanban de Tarefas do parceiro mostra e o que a tela Documentos pendentes lista, filtrável por situação, tipo e responsável. O parceiro é avisado por e-mail; se não aceitou os termos, recebe só o aviso genérico. Pedir, atender, dispensar ou excluir é de quem edita casos; o financeiro acompanha, mas não mexe.",
+    veja: ["exigencia", "template-tarefa", "documento", "coleta-documentos", "troca-senha-meu-inss", "aviso-sem-aceite"],
+  },
+  {
+    id: "coleta-documentos",
+    termo: "Coleta de documentos do cliente",
+    sinonimos: ["pedir ao cliente", "requerer novo documento", "envio espontâneo"],
+    categoria: "casos",
+    publico: "interno",
+    definicao:
+      "Com o Portal do cliente ligado, a equipe pode marcar 'Pedir ao cliente' numa solicitação: ela aparece no portal e o próprio cliente envia o arquivo. O pedido vira uma tarefa de acompanhamento onde a equipe confere o envio, requer um novo (dizendo o porquê, sem apagar o que veio) ou cancela (com motivo). O cliente também pode enviar um documento por conta própria (envio espontâneo), e a equipe recebe um aviso para conferir. Há aviso por e-mail nos dois sentidos. Sem o Contato com o cliente ligado, não há pedido ao cliente.",
+    veja: ["solicitacao-documento", "portal-cliente", "contato-cliente", "visivel-cliente", "documento"],
   },
   {
     id: "exigencia",

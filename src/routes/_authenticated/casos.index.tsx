@@ -160,6 +160,10 @@ function DashboardPage() {
   if (usuario?.tipo === "parceiro") {
     return <Navigate to="/clientes" replace />;
   }
+  // Cliente final não tem o sistema interno: vai para o portal do cliente.
+  if (usuario?.tipo === "cliente") {
+    return <Navigate to="/portal" replace />;
+  }
 
   async function loadData() {
     if (!usuario) return;

@@ -68,6 +68,7 @@ import {
 import { descreverSolicitante } from "@/lib/documentos/solicitante";
 import { iaAnalise } from "@/lib/ia/client";
 import { supabase } from "@/lib/supabase";
+import { Switch } from "@/components/ui/switch";
 import { formatarTelefone } from "@/lib/telefone";
 import { TelefoneComPais } from "@/components/telefone-com-pais";
 import { SeletorDestinatario } from "@/components/seletor-destinatario";
@@ -215,6 +216,11 @@ interface Caso {
   atrasados_estimados: number | null;
   tramitacao_id: string | null;
   observacoes: string | null;
+  // Liga/desliga TODO o contato com o cliente neste caso (portal, pedidos, avisos).
+  contato_cliente: boolean;
+  // Pedido de autorização de contato pendente (equipe → parceiro). Null = sem pedido.
+  contato_pedido_em: string | null;
+  contato_pedido_por: string | null;
   // Dono do caso: toda tarefa automática do caso nasce pra essa pessoa
   // (public.responsavel_tarefa_caso). Null = cai no padrão do escritório.
   responsavel_id: string | null;
@@ -238,6 +244,7 @@ interface Andamento {
   autor?: { id: string; nome: string | null } | null;
   metadata: Record<string, unknown> | null;
   visivel_parceiro: boolean;
+  visivel_cliente: boolean;
   processo_admin_id: string | null;
   processo_judicial_id: string | null;
   created_at: string;
@@ -265,6 +272,8 @@ interface Documento {
   // Solicitação que este documento cumpre (N:1) — um cumprimento pode ter
   // vários arquivos (frente/verso, várias páginas).
   solicitacao_id?: string | null;
+  // Envio do cliente pelo portal: null = a conferir; preenchido = equipe conferiu.
+  conferido_em?: string | null;
   created_at: string;
 }
 
@@ -290,6 +299,8 @@ interface SolicitacaoDocumento {
   processo_admin_id: string | null;
   processo_judicial_id: string | null;
   responsavel_id: string | null;
+  // Aparece no portal do cliente (Documentos pedidos).
+  visivel_cliente: boolean;
 }
 
 interface AnaliseTecnica {
@@ -688,10 +699,6 @@ function CasoDetalhePage() {
 
   const [caso, setCaso] = useState<Caso | null>(null);
   const [cliente, setCliente] = useState<Cliente | null>(null);
-  // TODOS os casos do cliente (inclui o atual) — para o seletor de casos.
-  const [casosCliente, setCasosCliente] = useState<
-    Array<{ id: string; tipo_beneficio: string | null; status: string | null }>
-  >([]);
   const [parceiro, setParceiro] = useState<ParceiroLite | null>(null);
   const [parceirosDisponiveis, setParceirosDisponiveis] = useState<Array<ParceiroLite>>([]);
   const [andamentos, setAndamentos] = useState<Array<Andamento>>([]);
@@ -803,7 +810,7 @@ function CasoDetalhePage() {
 
       // Segunda onda: so o que depende do cliente_id/parceiro_id, que acabaram
       // de chegar no caso.
-      const [clienteResp, casosResp, parceiroResp] = await Promise.all([
+      const [clienteResp, parceiroResp] = await Promise.all([
         supabase
           .from("clientes")
           .select(
@@ -811,13 +818,6 @@ function CasoDetalhePage() {
           )
           .eq("id", casoData.cliente_id)
           .maybeSingle(),
-        // Todos os casos do cliente (inclui o atual). RLS ja filtra o que o
-        // usuario pode ver (parceiro so os dele).
-        supabase
-          .from("casos")
-          .select("id, tipo_beneficio, status, created_at")
-          .eq("cliente_id", casoData.cliente_id)
-          .order("created_at", { ascending: true }),
         casoData.parceiro_id
           ? supabase
               .from("usuarios")
@@ -829,18 +829,6 @@ function CasoDetalhePage() {
 
       if (clienteResp.error) throw clienteResp.error;
       setCliente((clienteResp.data || null) as Cliente | null);
-
-      // Erro aqui NÃO pode virar "o cliente só tem este caso": o `?? []`
-      // sozinho escondia a falha e o seletor de casos sumia da tela, como se
-      // os outros casos tivessem sido apagados (revisão 2026-09-10).
-      if (casosResp.error) throw casosResp.error;
-      setCasosCliente(
-        (casosResp.data as Array<{
-          id: string;
-          tipo_beneficio: string | null;
-          status: string | null;
-        }>) ?? [],
-      );
 
       if (parceiroResp) {
         if (parceiroResp.error) throw parceiroResp.error;
@@ -979,6 +967,14 @@ function CasoDetalhePage() {
           />
         )}
 
+        {usuario?.tipo === "parceiro" && caso.contato_pedido_em && !caso.contato_cliente && (
+          <BannerAutorizacaoContato
+            casoId={casoId}
+            clienteNome={cliente.nome}
+            onRespondido={carregar}
+          />
+        )}
+
         <Tabs value={aba} onValueChange={setAba} className="w-full">
           {/* Tabs em uma unica linha com scroll horizontal em telas estreitas.
               Evita o efeito de "linhas quebradas" desorganizadas. */}
@@ -1026,54 +1022,12 @@ function CasoDetalhePage() {
               isInterno={isInterno}
               onChange={carregar}
             />
-            {casosCliente.length > 1 && (
-              <div className="mt-4 rounded-lg border border-border bg-card p-4">
-                <h3 className="mb-1 text-sm font-semibold">Casos deste cliente</h3>
-                <p className="mb-3 text-xs text-muted-foreground">
-                  Clique em um benefício para ver os andamentos daquele caso. O destacado é o que
-                  você está vendo agora.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {casosCliente.map((oc) => {
-                    const atual = oc.id === casoId;
-                    const label = oc.tipo_beneficio ?? "(sem benefício)";
-                    const status = (oc.status ?? "").replace(/_/g, " ");
-                    if (atual) {
-                      return (
-                        <span
-                          key={oc.id}
-                          className="inline-flex items-center gap-2 rounded-md border border-gold/50 bg-gold-soft/40 px-3 py-1.5 text-sm font-medium text-foreground shadow-sm"
-                          title="Caso atual"
-                        >
-                          {label}
-                          <span className="text-[10px] uppercase tracking-wide text-foreground/60">
-                            atual
-                          </span>
-                        </span>
-                      );
-                    }
-                    return (
-                      <Link
-                        key={oc.id}
-                        to="/casos/$id"
-                        params={{ id: oc.id }}
-                        search={{ tab: "andamentos" }}
-                        className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted/60"
-                        title={"Ver andamentos: " + label + " (" + status + ")"}
-                      >
-                        {label}
-                        <span className="text-xs capitalize text-muted-foreground">{status}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </TabsContent>
 
           <TabsContent value="documentos" className="mt-4">
             <TabDocumentos
               casoId={casoId}
+              contatoCliente={caso.contato_cliente}
               tipoBeneficio={caso.tipo_beneficio ?? null}
               documentos={documentos}
               solicitacoes={solicitacoes}
@@ -1407,6 +1361,169 @@ function CasoHeader(props: CasoHeaderProps) {
         <IdentidadeClienteLinha cliente={cliente} isInterno={isInterno} />
       </CardHeader>
     </Card>
+  );
+}
+
+// Liga/desliga do CONTATO com o cliente neste caso (mestre), na Visão geral.
+// Desligado = o cliente não vê este caso no portal nem recebe pedidos/avisos
+// (o banco fecha tudo por caso_do_cliente). Caso COM parceiro: a equipe NÃO liga
+// direto — PEDE autorização ao parceiro (pedir_autorizacao_contato); ele responde
+// na tela do caso dele. Cliente nosso (sem parceiro) liga direto. Os lembretes por
+// e-mail são sub-opção, só com o contato ligado e o cliente com acesso ao portal.
+function ContatoClienteControle(props: { caso: Caso; clienteId: string; onChange: () => void }) {
+  const contato = props.caso.contato_cliente;
+  const temParceiro = !!props.caso.parceiro_id;
+  const pendente = !!props.caso.contato_pedido_em && !contato;
+  const [salvando, setSalvando] = useState(false);
+  const [lembrete, setLembrete] = useState<{ tem_acesso: boolean; recebe: boolean } | null>(null);
+  const [salvandoLembrete, setSalvandoLembrete] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    void supabase.rpc("get_lembrete_cliente_escritorio", { p_cliente_id: props.clienteId }).then(({ data, error }) => {
+      if (!vivo || error) return;
+      const row = Array.isArray(data) ? data[0] : data;
+      setLembrete(row ? { tem_acesso: row.tem_acesso === true, recebe: row.recebe === true } : null);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [props.clienteId]);
+
+  async function setContatoDireto(v: boolean) {
+    setSalvando(true);
+    const { error } = await supabase.rpc("set_contato_cliente", { p_caso_id: props.caso.id, p_ativo: v });
+    setSalvando(false);
+    if (error) {
+      toast.error("Não consegui salvar", { description: error.message });
+      return;
+    }
+    toast.success(v ? "Contato com o cliente ligado." : "Contato com o cliente desligado.");
+    props.onChange();
+  }
+
+  async function pedirAutorizacao(pedir: boolean) {
+    setSalvando(true);
+    const { error } = await supabase.rpc("pedir_autorizacao_contato", { p_caso_id: props.caso.id, p_pedir: pedir });
+    setSalvando(false);
+    if (error) {
+      toast.error("Não consegui enviar", { description: error.message });
+      return;
+    }
+    toast.success(pedir ? "Pedido de autorização enviado ao parceiro." : "Pedido cancelado.");
+    props.onChange();
+  }
+
+  async function alternarLembrete(v: boolean) {
+    setSalvandoLembrete(true);
+    const { error } = await supabase.rpc("set_lembrete_cliente_escritorio", { p_cliente_id: props.clienteId, p_receber: v });
+    setSalvandoLembrete(false);
+    if (error) {
+      toast.error("Não consegui salvar", { description: error.message });
+      return;
+    }
+    setLembrete((e) => (e ? { ...e, recebe: v } : e));
+    toast.success(v ? "Lembretes por e-mail ligados para o cliente." : "Lembretes por e-mail desligados para o cliente.");
+  }
+
+  return (
+    <div className="space-y-2">
+      {!temParceiro || contato ? (
+        // Cliente nosso, ou já ligado → liga/desliga direto.
+        <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2">
+          <div className="min-w-0">
+            <div className="text-sm font-medium">Contato com o cliente</div>
+            <div className="text-xs text-muted-foreground">
+              {contato
+                ? "O cliente acompanha pelo portal e recebe pedidos e avisos."
+                : "Desligado — o cliente não vê este caso no portal, nem recebe pedidos ou avisos."}
+            </div>
+          </div>
+          <Switch
+            checked={contato}
+            disabled={salvando}
+            onCheckedChange={(v) => void setContatoDireto(v === true)}
+            aria-label="Contato com o cliente"
+          />
+        </div>
+      ) : pendente ? (
+        // Caso com parceiro, desligado, pedido em aberto.
+        <div className="rounded-md border border-border bg-muted/30 px-3 py-2">
+          <div className="text-sm font-medium">Contato com o cliente</div>
+          <div className="text-xs text-muted-foreground">
+            Aguardando a autorização do parceiro — ele responde na tela do caso dele.
+          </div>
+          <Button size="sm" variant="ghost" className="mt-2" disabled={salvando} onClick={() => void pedirAutorizacao(false)}>
+            Cancelar pedido
+          </Button>
+        </div>
+      ) : (
+        // Caso com parceiro, desligado, sem pedido → pedir autorização.
+        <div className="rounded-md border border-border bg-muted/30 px-3 py-2">
+          <div className="text-sm font-medium">Contato com o cliente</div>
+          <div className="text-xs text-muted-foreground">
+            Desligado. Como o caso tem parceiro, para ligar é preciso a autorização dele.
+          </div>
+          <Button size="sm" className="mt-2" disabled={salvando} onClick={() => void pedirAutorizacao(true)}>
+            Pedir autorização ao parceiro
+          </Button>
+        </div>
+      )}
+
+      {contato && lembrete?.tem_acesso && (
+        <div className="ml-4 flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2">
+          <div className="min-w-0">
+            <div className="text-sm font-medium">Lembretes por e-mail</div>
+            <div className="text-xs text-muted-foreground">Avisamos o cliente antes das perícias e audiências.</div>
+          </div>
+          <Switch
+            checked={lembrete.recebe}
+            disabled={salvandoLembrete}
+            onCheckedChange={(v) => void alternarLembrete(v === true)}
+            aria-label="Lembretes por e-mail do cliente"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Banner na tela do caso do PARCEIRO: o escritório pediu autorização para entrar
+// em contato com o cliente. O parceiro autoriza (liga o contato) ou recusa.
+function BannerAutorizacaoContato(props: { casoId: string; clienteNome: string | null; onRespondido: () => void }) {
+  const [salvando, setSalvando] = useState<"sim" | "nao" | null>(null);
+  async function responder(autoriza: boolean) {
+    setSalvando(autoriza ? "sim" : "nao");
+    const { error } = await supabase.rpc("responder_autorizacao_contato", {
+      p_caso_id: props.casoId,
+      p_autoriza: autoriza,
+    });
+    setSalvando(null);
+    if (error) {
+      toast.error("Não consegui responder", { description: error.message });
+      return;
+    }
+    toast.success(autoriza ? "Contato autorizado." : "Contato recusado.");
+    props.onRespondido();
+  }
+  return (
+    <div className="space-y-2 rounded-lg border border-[var(--gold)]/40 bg-[var(--gold)]/10 p-4">
+      <div className="text-sm font-medium">O escritório pede autorização para falar com seu cliente</div>
+      <p className="text-sm text-muted-foreground">
+        Você autoriza o escritório a entrar em contato com {props.clienteNome ?? "seu cliente"} pelo
+        portal — acompanhamento, avisos de perícia e pedidos de documento?
+      </p>
+      <div className="flex gap-2">
+        <Button size="sm" disabled={salvando !== null} onClick={() => void responder(true)}>
+          {salvando === "sim" ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : null}
+          Autorizar
+        </Button>
+        <Button size="sm" variant="outline" disabled={salvando !== null} onClick={() => void responder(false)}>
+          {salvando === "nao" ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : null}
+          Recusar
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -1813,6 +1930,12 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
                   </Button>
                 )}
               </div>
+            )}
+            {/* O controle aparece só quando o cliente já tem acesso ao portal —
+                quem decide isso é a RPC do próprio componente (tem_acesso), que
+                devolve null e não renderiza nada quando não há acesso. */}
+            {isInterno && pode("casos:editar") && (
+              <ContatoClienteControle caso={caso} clienteId={cliente.id} onChange={onChange} />
             )}
             {!isInterno && (
               // Parceiro: a mesma peça da equipe; Alterar continua write-only via dialog.
@@ -2350,6 +2473,9 @@ function diasNoPassado(iso: string): number {
 function TabAndamentos(props: TabAndamentosProps) {
   // acoes de escrita dependem da permissao do vinculo (RBAC), nao do modo interno
   const { pode } = useAuth();
+  // Módulo do portal do cliente ligado? decide se o botão de visibilidade ao
+  // cliente aparece nos andamentos (leitura compartilhada por página).
+  const integracoesTab = useIntegracoesEscritorio();
   const {
     casoId,
     andamentos,
@@ -2381,6 +2507,7 @@ function TabAndamentos(props: TabAndamentosProps) {
   const [processoVinculo, setProcessoVinculo] = useState(PROCESSO_NENHUM);
   const [salvando, setSalvando] = useState(false);
   const [togglandoVisId, setTogglandoVisId] = useState<string | null>(null);
+  const [togglandoVisClienteId, setTogglandoVisClienteId] = useState<string | null>(null);
   // Confirmação da data (#315): data no futuro ou muito antiga pede um "sim"
   // antes de gravar — a Naira pediu pra avisar, não pra impedir.
   const [confirmacaoData, setConfirmacaoData] = useState<string | null>(null);
@@ -2424,6 +2551,34 @@ function TabAndamentos(props: TabAndamentosProps) {
       toast.error(errObj.message || "Erro ao alterar visibilidade");
     } finally {
       setTogglandoVisId(null);
+    }
+  }
+
+  // Alterna a visibilidade do andamento para o CLIENTE no portal. A regra por
+  // origem (migration 11) já traz as fontes externas visíveis na criação; este
+  // botão é o freio manual do escritório — esconder/mostrar um específico.
+  async function toggleVisivelCliente(a: Andamento) {
+    const novo = !a.visivel_cliente;
+    setTogglandoVisClienteId(a.id);
+    try {
+      const resp = await supabase
+        .from("andamentos")
+        .update({ visivel_cliente: novo })
+        .eq("id", a.id);
+      if (resp.error) throw resp.error;
+      setAndamentos((atual) =>
+        atual.map((x) => (x.id === a.id ? { ...x, visivel_cliente: novo } : x)),
+      );
+      toast.success(
+        novo ? "Andamento agora visível ao cliente" : "Andamento oculto para o cliente",
+      );
+      void onChange();
+    } catch (err) {
+      console.error(err);
+      const errObj = err as { message?: string };
+      toast.error(errObj.message || "Erro ao alterar visibilidade");
+    } finally {
+      setTogglandoVisClienteId(null);
     }
   }
 
@@ -2954,6 +3109,30 @@ function TabAndamentos(props: TabAndamentosProps) {
                   <EyeOff className="h-3 w-3 mr-1" />
                 )}
                 {a.visivel_parceiro ? "visível parceiro" : "interno"}
+              </Button>
+            )}
+            {isInterno && pode("casos:editar") && integracoesTab.tem("portal_cliente") === true && (
+              <Button
+                type="button"
+                size="sm"
+                variant={a.visivel_cliente ? "secondary" : "outline"}
+                className="h-6 px-2 text-xs"
+                disabled={togglandoVisClienteId === a.id}
+                onClick={() => toggleVisivelCliente(a)}
+                title={
+                  a.visivel_cliente
+                    ? "Visível ao cliente no portal — clique para ocultar"
+                    : "Oculto para o cliente — clique para mostrar no portal"
+                }
+              >
+                {togglandoVisClienteId === a.id ? (
+                  <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                ) : a.visivel_cliente ? (
+                  <Eye className="h-3 w-3 mr-1" />
+                ) : (
+                  <EyeOff className="h-3 w-3 mr-1" />
+                )}
+                {a.visivel_cliente ? "visível cliente" : "oculto cliente"}
               </Button>
             )}
           </div>
@@ -3749,6 +3928,8 @@ function TabAndamentos(props: TabAndamentosProps) {
 
 interface TabDocumentosProps {
   casoId: string;
+  /** Contato com o cliente ligado neste caso: libera o "Pedir ao cliente". */
+  contatoCliente: boolean;
   /** Tipo de benefício do caso: sugere o modelo de contrato do ZapSign (#522). */
   tipoBeneficio: string | null;
   documentos: Array<Documento>;
@@ -3770,6 +3951,7 @@ interface TabDocumentosProps {
 function TabDocumentos(props: TabDocumentosProps) {
   const {
     casoId,
+    contatoCliente,
     tipoBeneficio,
     documentos,
     solicitacoes,
@@ -5356,9 +5538,17 @@ function TabDocumentos(props: TabDocumentosProps) {
                               );
                             })()}
                           </p>
+                          {d.autor?.tipo === "cliente" && !d.conferido_em && (
+                            <span className="mt-1 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+                              enviado pelo cliente — a conferir
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
+                        {/* O envio do cliente é conferido na TAREFA de
+                            acompanhamento do pedido, não aqui. A etiqueta
+                            "a conferir" acima só sinaliza. */}
                         {/* Visualizar: parceiro (botao com rotulo) e interno
                             (so icone, pra nao lotar a linha de acoes). */}
                         <Button
@@ -5523,6 +5713,7 @@ function TabDocumentos(props: TabDocumentosProps) {
             {isInterno && podeEscrever("solicitacoes_documento") && (
               <SolicitarDocBotao
                 casoId={casoId}
+                contatoCliente={contatoCliente}
                 usuarioId={usuarioId}
                 processosAdmin={processosAdmin}
                 processosJudiciais={processosJudiciais}
@@ -6222,13 +6413,14 @@ function UploadDoc(props: {
 
 function SolicitarDocBotao(props: {
   casoId: string;
+  contatoCliente: boolean;
   usuarioId: string | null;
   processosAdmin: Array<ProcessoAdmin>;
   processosJudiciais: Array<ProcessoJudicial>;
   processosCarregados: boolean;
   onChange: () => void;
 }) {
-  const { casoId, usuarioId, processosAdmin, processosJudiciais, processosCarregados, onChange } =
+  const { casoId, contatoCliente, usuarioId, processosAdmin, processosJudiciais, processosCarregados, onChange } =
     props;
   const [aberto, setAberto] = useState(false);
   const [tipo, setTipo] = useState("");
@@ -6255,6 +6447,9 @@ function SolicitarDocBotao(props: {
   // Frente do pedido: "" = não escolheu · "sem" = cliente sem processo ·
   // "admin:<id>" / "judicial:<id>". Decide a coluna do kanban (card #357).
   const [processoToken, setProcessoToken] = useState("");
+  // Pedir ao cliente: aparece no portal dele (Documentos pedidos), onde ele
+  // mesmo envia. Independe do parceiro — a equipe escolhe a cada pedido.
+  const [pedirCliente, setPedirCliente] = useState(false);
   const [internos, setInternos] = useState<
     Array<{ id: string; nome: string | null; email: string | null }>
   >([]);
@@ -6348,6 +6543,7 @@ function SolicitarDocBotao(props: {
           responsavel_id: responsavelId || null,
           ...processoDoToken(processoToken),
           prazo_at: prazoIsoBase ? fimDoDiaBR(prazoIsoBase).toISOString() : null,
+          visivel_cliente: pedirCliente,
         })
         .select("id")
         .single();
@@ -6373,6 +6569,12 @@ function SolicitarDocBotao(props: {
             body: { solicitacao_id: solicId },
           })
           .catch((err) => console.error("notify-solicitacao-doc falhou", err));
+        // "Pedir ao cliente": avisa o cliente por e-mail (a function decide se envia).
+        if (pedirCliente) {
+          supabase.functions
+            .invoke("notify-coleta-cliente", { body: { solicitacao_id: solicId } })
+            .catch((err) => console.error("notify-coleta-cliente falhou", err));
+        }
       }
 
       setTipo("");
@@ -6382,6 +6584,7 @@ function SolicitarDocBotao(props: {
       setOrigem("externa");
       setPrazo("");
       setResponsavelId("");
+      setPedirCliente(false);
       setAberto(false);
       onChange();
     } catch (err) {
@@ -6474,6 +6677,21 @@ function SolicitarDocBotao(props: {
   ]}
 />
           </div>
+          {origem === "externa" && contatoCliente && (
+            <label className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+              <span className="text-sm">
+                Pedir ao cliente
+                <span className="block text-xs text-muted-foreground">Aparece no portal do cliente, onde ele mesmo envia.</span>
+              </span>
+              <Switch checked={pedirCliente} onCheckedChange={setPedirCliente} aria-label="Pedir ao cliente" />
+            </label>
+          )}
+          {origem === "externa" && !contatoCliente && (
+            <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+              O contato com o cliente está desligado neste caso — para pedir direto a ele pelo portal,
+              ligue "Contato com o cliente" na aba Visão geral.
+            </p>
+          )}
           {origem === "interna" && (
             <div>
               <Label className="text-xs">Responsável na equipe (obrigatório)</Label>

@@ -55,6 +55,9 @@ EXCLUIR=(escritorio_integracoes acessos_suporte ia_integracoes ia_tokens ia_acoe
   acessos_documento acessos_senha_inss alertas_duplicidade mensagens
   webhook_eventos whatsapp_mensagens whatsapp_outbox whatsapp_sessoes
   whatsapp_lid_map whatsapp_ativacao_codigos
+  # portal do cliente (migration_portal_cliente_15): log de envio e preferência
+  # do cliente — dado pessoal, o espelho é anonimizado, então ficam VAZIAS.
+  cliente_lembrete_preferencia cliente_lembrete_envios
   # #481 (27/10) — tabelas que nasceram depois de setembro sem decisão, e por
   # isso o espelho abortava desde 28/09:
   #   auditoria             trilha com dado pessoal (minimização);

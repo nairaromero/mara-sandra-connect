@@ -114,6 +114,30 @@ node scripts/msc-sql.mjs --local --file planning/sql-migrations/migration_x.sql
 - Gestão da equipe pela UI (`/equipe`, RPCs em migration_equipe_admin_desligar): `definir_admin`, `desligar_interno` (não apaga: `ativo=false` + ban no auth + tarefas abertas/agenda futura migram pra outra pessoa; histórico fica no nome), `reativar_interno`.
 - Autoria em tarefas (migration_tarefas_autoria): `created_by`, `status_alterado_por/_em` via trigger; exclusões vão pra `tarefas_excluidas`.
 
+## Portal do cliente (branch `feat/portal-cliente`, só local por enquanto)
+
+Acesso de leitura do cliente final ao próprio caso, **opcional por escritório**
+(módulo `escritorio_integracoes` tipo `portal_cliente`). Desenho em
+planning/PORTAL_CLIENTE.md. Enquanto não sobe ao staging, o resto deste arquivo
+vale; quando subir, os **túneis** do portal (fonte única) são:
+- **Acesso a um caso nas RPCs de leitura**: `private.caso_acessivel_por_mim(caso)`
+  (interno, `caso_do_parceiro` — desligado-safe — ou `caso_do_cliente`). Nunca
+  `casos.parceiro_id = auth.uid()` cru num CTE de RPC (ignora o desligamento).
+- **Compromissos do caso**: `public.compromissos_do_caso` é a fonte (perícia +
+  audiência); `pericias_do_caso` **delega** a ela (não tem corpo próprio).
+- **Origem que entra visível ao cliente**: `private.andamento_visivel_ao_cliente(origem)`
+  + gatilho `ac_visivel_cliente_por_origem` (migration 11). A lista de origens
+  externas mora só aí (régua `e2e/unit/portal-origem-fonte-unica.test.ts`).
+- **Acesso do cliente e módulo**: `caso_do_cliente`/`sou_este_cliente`/`is_cliente`
+  passam por `portal_cliente_ativo()` — desligar o módulo corta num lugar só.
+- **Ciência leve** (o cliente é titular, não assina DPA): `TERMOS_CLIENTE`/
+  `TERMOS_CLIENTE_VERSAO`/`clienteSemAceite` em `_shared/termos.ts`; RPC
+  `registrar_aceite_cliente`. Gate de aceite é de experiência, não de servidor.
+- **Convite**: edge `convidar-cliente` (em `exigencias.ts`, `casos:editar`); no
+  "e-mail já existe" NUNCA converte conta de outro papel em cliente.
+- `visivel_cliente`/`download_cliente` valem no banco (RLS + policy de storage),
+  não só na tela. Glossário: termos `portal-cliente` e `visivel-cliente`.
+
 ## RBAC multi-tenant (branch `feat/rbac-multi-tenant`, só local por enquanto)
 
 Desenho em planning/MULTI_TENANT_RBAC.md (§0 = estado real), decisões D23–D25, teste em

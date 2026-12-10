@@ -35,6 +35,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -63,6 +64,8 @@ export interface SolicitacaoEditavel {
   processo_admin_id?: string | null;
   processo_judicial_id?: string | null;
   responsavel_id?: string | null;
+  // Aparece no portal do cliente (Documentos pedidos).
+  visivel_cliente?: boolean | null;
 }
 
 export function EditarSolicitacaoDialog(props: {
@@ -79,6 +82,11 @@ export function EditarSolicitacaoDialog(props: {
   const [salvando, setSalvando] = useState(false);
   const [processoToken, setProcessoToken] = useState("");
   const [responsavelId, setResponsavelId] = useState("");
+  const [pedirCliente, setPedirCliente] = useState(false);
+  // "Pedir ao cliente" só vale com o contato do caso ligado (mesma regra do
+  // botão de nova solicitação; o banco também força). Buscado por caso porque
+  // o diálogo serve a duas telas, e em /documentos cada linha é de outro caso.
+  const [contatoCliente, setContatoCliente] = useState(false);
   const [frentes, setFrentes] = useState<Array<{ token: string; rotulo: string }> | null>(null);
   const [internos, setInternos] = useState<
     Array<{ id: string; nome: string | null; email: string | null }>
@@ -99,6 +107,7 @@ export function EditarSolicitacaoDialog(props: {
       setDescricao(solic.descricao ?? "");
     }
     setResponsavelId(solic.responsavel_id ?? "");
+    setPedirCliente(solic.visivel_cliente ?? false);
     setProcessoToken(
       tokenDoProcesso({
         processo_admin_id: solic.processo_admin_id ?? null,
@@ -157,6 +166,25 @@ export function EditarSolicitacaoDialog(props: {
   }, [casoId]);
 
   useEffect(() => {
+    if (!casoId) {
+      setContatoCliente(false);
+      return;
+    }
+    let vivo = true;
+    void supabase
+      .from("casos")
+      .select("contato_cliente")
+      .eq("id", casoId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (vivo) setContatoCliente(data?.contato_cliente === true);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [casoId]);
+
+  useEffect(() => {
     if (!solic || internos.length > 0) return;
     listarInternosAtivos()
       .then(setInternos)
@@ -197,6 +225,8 @@ export function EditarSolicitacaoDialog(props: {
           prazo_at: prazoIsoBase ? fimDoDiaBR(prazoIsoBase).toISOString() : null,
           ...processoDoToken(processoToken),
           responsavel_id: responsavelId || null,
+          // Com o contato desligado, o pedido não pode ser visível ao cliente.
+          visivel_cliente: contatoCliente ? pedirCliente : false,
         })
         .eq("id", solic.id);
       if (resp.error) throw resp.error;
@@ -253,6 +283,21 @@ export function EditarSolicitacaoDialog(props: {
               </p>
             )}
           </div>
+          {origem !== "interna" && contatoCliente && (
+            <label className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+              <span className="text-sm">
+                Pedir ao cliente
+                <span className="block text-xs text-muted-foreground">Aparece no portal do cliente, onde ele mesmo envia.</span>
+              </span>
+              <Switch checked={pedirCliente} onCheckedChange={setPedirCliente} aria-label="Pedir ao cliente" />
+            </label>
+          )}
+          {origem !== "interna" && !contatoCliente && (
+            <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+              O contato com o cliente está desligado neste caso — para pedir direto a ele pelo portal,
+              ligue "Contato com o cliente" na aba Visão geral.
+            </p>
+          )}
           {origem === "interna" && (
             <div>
               <Label className="text-xs">Responsável na equipe (obrigatório)</Label>

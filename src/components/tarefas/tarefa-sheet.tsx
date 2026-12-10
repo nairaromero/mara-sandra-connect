@@ -106,6 +106,7 @@ import {
 import { EtapasAcompanhamento } from "@/components/tarefas/etapas-acompanhamento";
 import { AcompanhamentoPericia } from "@/components/tarefas/acompanhamento-pericia";
 import { AcompanhamentoImplementacao } from "@/components/tarefas/acompanhamento-implementacao";
+import { AcompanhamentoSolicitacaoCliente } from "@/components/tarefas/acompanhamento-solicitacao-cliente";
 import { MontagemInicial } from "@/components/tarefas/montagem-inicial";
 import { AnaliseCasoNovo } from "@/components/tarefas/analise-caso-novo";
 import { AnaliseIndeferimento } from "@/components/tarefas/analise-indeferimento";
@@ -1582,6 +1583,12 @@ export function TarefaSheet({ modo, onClose, onSaved, onConcluida }: Props) {
             (tarefa.metadata as { acompanhamento_implementacao?: boolean })
               ?.acompanhamento_implementacao === true && (
               <AcompanhamentoImplementacao tarefa={tarefa} onUpdated={onSaved} />
+            )}
+
+          {editando && podeMexer && tarefa &&
+            (tarefa.metadata as { acompanhamento_cliente_doc?: boolean })
+              ?.acompanhamento_cliente_doc === true && (
+              <AcompanhamentoSolicitacaoCliente tarefa={tarefa} onUpdated={onSaved} />
             )}
 
           {editando && podeMexer && tarefa &&
