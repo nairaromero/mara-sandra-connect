@@ -41,8 +41,9 @@ export function Portao2fa() {
           <h1 className="text-xl font-semibold">Ative a verificação em duas etapas</h1>
         </div>
         <p className="text-sm text-muted-foreground">
-          O sistema guarda dados de saúde dos clientes, então a equipe entra com a senha{" "}
-          <strong>mais</strong> um código do celular. É rápido de configurar e vale a partir de agora.
+          Os casos guardam dados sensíveis dos clientes (inclusive de saúde), então agora o acesso
+          pede a senha <strong>mais</strong> um código do celular. É rápido de configurar e vale a
+          partir de agora.
         </p>
         {fatorId === undefined ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
