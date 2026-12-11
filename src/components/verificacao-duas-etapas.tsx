@@ -5,10 +5,11 @@
 //     desativar) -> sessao vira AAL2 -> onPronto.
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { ExternalLink, Loader2, PlayCircle, ShieldCheck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { confirmarCodigo, limparFatoresPendentes } from "@/lib/mfa";
 import { nomeDeFator } from "@/lib/mfa-nome";
+import { APPS_AUTENTICADOR, PASSOS_2FA, VIDEO_2FA } from "@/lib/mfa/ajuda";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,12 +26,15 @@ export function VerificacaoDuasEtapas(props: {
   onPronto: () => void;
   onCancelar?: () => void;
   rotuloConfirmar?: string;
+  /** Cadastro guiado: passo a passo, apps recomendados e o vídeo (quando houver). */
+  guia?: boolean;
 }) {
-  const { modo, fatorId, onPronto, onCancelar, rotuloConfirmar } = props;
+  const { modo, fatorId, onPronto, onCancelar, rotuloConfirmar, guia } = props;
   const [cadastro, setCadastro] = useState<Cadastro | null>(null);
   const [codigo, setCodigo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [mostrarVideo, setMostrarVideo] = useState(false);
   // bump de "Tentar de novo" quando o enroll falha — re-roda o efeito abaixo
   const [tentativa, setTentativa] = useState(0);
 
@@ -96,10 +100,54 @@ export function VerificacaoDuasEtapas(props: {
     <div className="space-y-4" data-duas-etapas={modo}>
       {modo === "cadastrar" && (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            Abra o aplicativo autenticador (Google Authenticator, Authy, 1Password, Microsoft Authenticator…), leia o
-            QR ou digite a chave, e informe o código de 6 dígitos que ele mostrar.
-          </p>
+          {guia ? (
+            <div className="space-y-3">
+              <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+                {PASSOS_2FA.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ol>
+              <div className="space-y-1">
+                <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Apps recomendados
+                </div>
+                <ul className="space-y-1 text-sm">
+                  {APPS_AUTENTICADOR.map((a) => (
+                    <li key={a.nome} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-medium">{a.nome}</span>
+                      {a.nota && <span className="text-xs text-muted-foreground">({a.nota})</span>}
+                      {a.android && (
+                        <a href={a.android} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs text-primary underline">
+                          Android <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                      {a.ios && (
+                        <a href={a.ios} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs text-primary underline">
+                          iPhone <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {VIDEO_2FA.disponivel && VIDEO_2FA.url && (
+                <div className="space-y-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setMostrarVideo((v) => !v)}>
+                    <PlayCircle className="mr-2 h-4 w-4" />
+                    {mostrarVideo
+                      ? "Esconder o vídeo"
+                      : `Assistir vídeo${VIDEO_2FA.duracaoLabel ? ` (${VIDEO_2FA.duracaoLabel})` : ""}`}
+                  </Button>
+                  {mostrarVideo && <video src={VIDEO_2FA.url} controls className="w-full max-w-md rounded border" />}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Abra o aplicativo autenticador (Google Authenticator, Authy, 1Password, Microsoft Authenticator…), leia o
+              QR ou digite a chave, e informe o código de 6 dígitos que ele mostrar.
+            </p>
+          )}
           {cadastro ? (
             <div className="flex flex-wrap items-start gap-4">
               <img src={cadastro.qr} alt="QR do autenticador" className="h-40 w-40 rounded border bg-white p-1" />
@@ -118,6 +166,11 @@ export function VerificacaoDuasEtapas(props: {
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Gerando o QR…
             </div>
+          )}
+          {guia && (
+            <p className="text-xs text-muted-foreground">
+              Perdeu o aparelho? Um administrador do escritório redefine sua verificação.
+            </p>
           )}
         </div>
       )}

@@ -275,7 +275,7 @@ export const TERMOS: Array<Termo> = [
     sinonimos: ["MFA", "2FA", "autenticador", "código de 6 dígitos"],
     categoria: "papeis",
     definicao:
-      "Além da senha, um código de 6 dígitos do aplicativo autenticador (Google Authenticator, 1Password…) a cada entrada. Qualquer pessoa ativa ou desativa a sua em Configurações → Segurança, lendo o QR; para desativar, confirma o código atual. É obrigatória para a equipe do QG e recomendada para quem administra o escritório.",
+      "Além da senha, um código de 6 dígitos do aplicativo autenticador (Google Authenticator, Microsoft Authenticator, Authy, 1Password…) a cada entrada. Qualquer pessoa ativa a sua em Configurações → Segurança, lendo o QR. O escritório pode torná-la obrigatória para toda a equipe e os parceiros: quando está ligada, quem ainda não tem é levado a uma tela que ensina o passo a passo e cadastra o autenticador antes de usar o sistema, e a senha sozinha deixa de abrir os dados (a trava é no banco, não só na tela). Perdeu o aparelho? Um administrador do escritório redefine a verificação da pessoa, que cadastra de novo no próximo login. É sempre obrigatória no QG.",
     veja: ["sessao", "aal2"],
   },
   {

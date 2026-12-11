@@ -199,6 +199,10 @@ verify_jwt = true
 [functions.excluir-parceiro]
 verify_jwt = true
 
+# admin do escritório redefine o 2FA de alguém (sessão de pessoa; a checagem é dentro)
+[functions.redefinir-2fa]
+verify_jwt = true
+
 [functions.gmail-oauth-start]
 verify_jwt = true
 

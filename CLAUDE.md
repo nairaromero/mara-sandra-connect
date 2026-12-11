@@ -479,8 +479,22 @@ o sistema em produção. Quando chegar, vale o seguinte:
   escritório do token; dono e emissor veem/revogam. Nunca voltar a exigir que o dono seja admin.
 - **MFA (TOTP)**: `src/lib/mfa.ts` + `<VerificacaoDuasEtapas>`; o login pede o código de quem tem
   fator, o QG exige AAL2 quando `app_config.qg_exigir_aal2='true'` (banco, não só tela). Local:
-  `[auth.mfa.totp]` ligado no `supabase/config.toml`; a spec calcula o TOTP. Cloud: habilitar TOTP
-  em Authentication → Multi-factor.
+  `[auth.mfa.totp]` ligado no `supabase/config.toml`; a spec calcula o TOTP (`e2e/totp.ts`, fonte
+  única). Cloud: habilitar TOTP em Authentication → Multi-factor.
+- **2FA obrigatório para equipe e parceiros (#261)**: atrás da chave `app_config.mfa_obrigatorio`
+  (nasce `'false'` em todo ambiente — ligar é passo deliberado, e só depois de o "Redefinir 2FA"
+  estar no ar). Obrigação = `private.exige_2fa()` (chave ligada + vínculo ativo interno/parceiro;
+  cliente do portal FICA DE FORA) — lê `membros`/`papeis` DIRETO, nunca `meu_vinculo()` (que chama
+  `escritorio_ativo()` e recursionaria). A trava mora em dois túneis: no banco,
+  `private.escritorio_ativo()` devolve NULL quando obrigado e sem AAL2 (nada de domínio visível,
+  para interno e parceiro, numa mudança só; QG segue por `exigir_staff`); nas edge functions,
+  `exigirUsuario` (`_shared/auth.ts`) recusa AAL1 chamando a MESMA decisão `public.meu_2fa`. Na
+  tela, `useAuth().precisa2fa` (de `meu_2fa`) rende o `<Portao2fa>` em `_authenticated.tsx` —
+  cadastro guiado (`VerificacaoDuasEtapas guia`, apps/passos/vídeo em `src/lib/mfa/ajuda.ts`) sem
+  fator, ou o código com fator. Recuperação é o admin: edge `redefinir-2fa` (admin, auditada
+  `membro.2fa_redefinido`) + status/botão em `/equipe` e `/parceiros` via `src/lib/mfa/admin.ts`
+  (`status_2fa_do_escritorio`, só admin). Nunca ligar a chave em produção sem o `redefinir-2fa`
+  publicado. Prova: `e2e/tests/2fa-obrigatorio.spec.ts` (local).
 - **Marca**: a do PRODUTO (Legal Connect, `<MarcaLegalConnect>`) fica onde não há escritório
   (login, favicon, QG, rodapé); a do ESCRITÓRIO ativo (`escritorio_config.marca`, `<MarcaEscritorio>`,
   `useAuth().escritorio.marca`) no topo, nos e-mails (`_shared/marca.ts`) e nas mensagens. Nunca

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   ChevronDown,
   ChevronRight,
+  KeyRound,
   Loader2,
   MoreVertical,
   RotateCcw,
@@ -52,6 +53,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { PermissoesSheet } from "@/components/equipe/permissoes-sheet";
+import { status2faDoEscritorio, redefinir2fa } from "@/lib/mfa/admin";
 
 export const Route = createFileRoute("/_authenticated/equipe")({
   component: EquipePage,
@@ -77,7 +79,7 @@ interface PapelInterno {
 }
 
 function EquipePage() {
-  const { usuario, escritorio, pode } = useAuth();
+  const { usuario, escritorio, pode, isAdmin } = useAuth();
   // Só admin (Naira/Mara) entra aqui. Os demais internos nem veem o item
   // na sidebar; se caírem pela URL, levam aviso + redirect.
   // A página é de quem GERENCIA A EQUIPE — a mesma permissão que as RPCs
@@ -90,6 +92,10 @@ function EquipePage() {
   // Ajuste de permissões por pessoa (só admin; a RPC confere e audita).
   const [permissoesDe, setPermissoesDe] = useState<InternoRow | null>(null);
   const [carregando, setCarregando] = useState(true);
+  // 2FA por pessoa (só admin vê/redefine). Mapa usuario_id -> tem fator.
+  const [status2fa, setStatus2fa] = useState<Map<string, boolean>>(new Map());
+  const [reset2faAlvo, setReset2faAlvo] = useState<InternoRow | null>(null);
+  const [resetando2fa, setResetando2fa] = useState(false);
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -142,8 +148,16 @@ function EquipePage() {
       setLista(linhas);
     }
     if (!papeisResp.error) setPapeis((papeisResp.data ?? []) as Array<PapelInterno>);
+    // Status de 2FA só para admin (a RPC recusa os demais). Não fatal.
+    if (isAdmin) {
+      try {
+        setStatus2fa(await status2faDoEscritorio());
+      } catch (e) {
+        console.warn("status 2fa:", e);
+      }
+    }
     setCarregando(false);
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     if (isInterno) carregar();
@@ -319,6 +333,26 @@ function EquipePage() {
     }
   }
 
+  // ---- Redefinir 2FA (perdeu o aparelho) ----
+  async function resetar2faConfirmado() {
+    if (!reset2faAlvo) return;
+    setResetando2fa(true);
+    try {
+      const n = await redefinir2fa(reset2faAlvo.id);
+      toast.success(
+        `Verificação em duas etapas de ${reset2faAlvo.nome ?? "pessoa"} redefinida` +
+          (n ? ` (${n} fator(es) removido(s))` : "") + ".",
+      );
+      setReset2faAlvo(null);
+      carregar();
+    } catch (err) {
+      console.error(err);
+      toast.error((err as { message?: string }).message || "Falha ao redefinir 2FA");
+    } finally {
+      setResetando2fa(false);
+    }
+  }
+
   const [mostrarDesligados, setMostrarDesligados] = useState(false);
   const ativos = lista.filter((u) => !u.desligado_em);
   const desligados = lista.filter((u) => !!u.desligado_em);
@@ -479,6 +513,18 @@ function EquipePage() {
                           >
                             {u.ativo ? "ativo" : "inativo"}
                           </Badge>
+                          {isAdmin && (
+                            status2fa.get(u.id) ? (
+                              <Badge variant="outline" className="text-xs border-emerald-300 text-emerald-700">
+                                <ShieldCheck className="h-3 w-3 mr-1" />
+                                2FA
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-xs border-amber-300 text-amber-700">
+                                sem 2FA
+                              </Badge>
+                            )
+                          )}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button
@@ -539,6 +585,12 @@ function EquipePage() {
                                     Tornar {p.nome.toLowerCase()}
                                   </DropdownMenuItem>
                                 ))}
+                              {isAdmin && (
+                                <DropdownMenuItem onSelect={() => setReset2faAlvo(u)}>
+                                  <KeyRound className="h-4 w-4" />
+                                  Redefinir 2FA
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuSeparator />
                               <DropdownMenuItem
                                 disabled={souEu}
@@ -671,6 +723,39 @@ function EquipePage() {
               >
                 {desligando && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 Desligar
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Dialog: redefinir 2FA (quando a pessoa perdeu o aparelho) */}
+        <AlertDialog
+          open={reset2faAlvo !== null}
+          onOpenChange={(o) => {
+            if (!resetando2fa && !o) setReset2faAlvo(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Redefinir a verificação em duas etapas de {reset2faAlvo?.nome ?? "esta pessoa"}?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                Os fatores atuais são apagados. No próximo login a pessoa cadastra um autenticador novo.
+                Use quando ela perdeu o aparelho. A ação fica registrada na auditoria.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={resetando2fa}>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(e) => {
+                  e.preventDefault();
+                  resetar2faConfirmado();
+                }}
+                disabled={resetando2fa}
+              >
+                {resetando2fa && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                Redefinir
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

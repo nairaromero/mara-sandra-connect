@@ -94,6 +94,14 @@ interface AuthContextValue {
    * null  = ainda nao consultado (nao decidir redirect nesse estado).
    */
   precisaSenha: boolean | null;
+  /**
+   * Precisa passar pelo 2FA agora? chave `mfa_obrigatorio` ligada, pessoa
+   * obrigada (interno/parceiro) e sessão ainda sem AAL2. null = ainda não
+   * consultado. É decisão do SERVIDOR (public.meu_2fa), não do AAL do cliente.
+   */
+  precisa2fa: boolean | null;
+  /** Relê o estado de 2FA (depois de cadastrar/confirmar o fator). */
+  recarregar2fa: () => Promise<void>;
   signOut: () => Promise<void>;
   refreshUsuario: () => Promise<void>;
   refreshPrecisaSenha: () => Promise<void>;
@@ -106,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<UsuarioRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [precisaSenha, setPrecisaSenha] = useState<boolean | null>(null);
+  const [precisa2fa, setPrecisa2fa] = useState<boolean | null>(null);
   const [vinculos, setVinculos] = useState<Array<Vinculo>>([]);
   const [escritorio, setEscritorio] = useState<Vinculo | null>(null);
   const [semEscritorio, setSemEscritorio] = useState<"nenhum" | "suspenso" | null>(null);
@@ -149,6 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setTimeout(() => {
           loadUsuario(sess.user.id);
           loadPrecisaSenha();
+          loadMeu2fa();
           loadEscritorio();
         }, 0);
       } else {
@@ -157,6 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         limparMarcadores();
         setUsuario(null);
         setPrecisaSenha(null);
+        setPrecisa2fa(null);
         setVinculos([]);
         setEscritorio(null);
         setSemEscritorio(null);
@@ -171,6 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         Promise.all([
           loadUsuario(data.session.user.id),
           loadPrecisaSenha(),
+          loadMeu2fa(),
           loadEscritorio(),
         ]).finally(() => setLoading(false));
       } else {
@@ -195,6 +207,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     setPrecisaSenha(data === true);
+  }
+
+  // Precisa de 2FA nesta sessão? Decisão do SERVIDOR (meu_2fa): chave ligada +
+  // pessoa obrigada (interno/parceiro) + sessão ainda em AAL1. Banco sem a
+  // migration (RPC ausente) → não bloqueia.
+  async function loadMeu2fa() {
+    const { data, error } = await supabase.rpc("meu_2fa");
+    if (error) {
+      setPrecisa2fa(false);
+      return;
+    }
+    const r = ((data ?? []) as Array<{ exige: boolean; aal: string; tem_fator: boolean }>)[0];
+    setPrecisa2fa(!!(r?.exige && r.aal !== "aal2"));
   }
 
   // Escritório ativo (RBAC multi-tenant). Ordem de escolha: o que esta aba já
@@ -339,6 +364,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUsuario(null);
     setSession(null);
     setPrecisaSenha(null);
+    setPrecisa2fa(null);
     setVinculos([]);
     setEscritorio(null);
     setSemEscritorio(null);
@@ -412,8 +438,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
         trocarEscritorio,
         recarregarVinculos: loadEscritorio,
+        recarregar2fa: loadMeu2fa,
         loading,
         precisaSenha,
+        precisa2fa,
         signOut,
         refreshUsuario,
         refreshPrecisaSenha: loadPrecisaSenha,

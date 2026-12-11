@@ -18,6 +18,7 @@ import { NotificacoesBell } from "@/components/notificacoes-bell";
 import { MovimentacoesParceiroBell } from "@/components/movimentacoes-parceiro-bell";
 import { IaLauncher } from "@/components/ia/ia-launcher";
 import { SessionTimeoutGuard } from "@/components/session-timeout-guard";
+import { Portao2fa } from "@/components/mfa/portao-2fa";
 import { SeletorEscritorio } from "@/components/seletor-escritorio";
 import { AvisoSuportePendente } from "@/components/aviso-suporte-pendente";
 import { supabase } from "@/lib/supabase";
@@ -34,7 +35,7 @@ export const Route = createFileRoute("/_authenticated")({
 });
 
 function AuthenticatedLayout() {
-  const { session, usuario, loading, precisaSenha, signOut, semEscritorio, vinculos } = useAuth();
+  const { session, usuario, loading, precisaSenha, precisa2fa, signOut, semEscritorio, vinculos } = useAuth();
   const navigate = useNavigate();
   const currentPath = useRouterState({ select: (r) => r.location.pathname });
 
@@ -93,6 +94,14 @@ function AuthenticatedLayout() {
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
+  }
+
+  // 2FA obrigatório (#261): com a chave ligada, ninguém toca em dado antes de
+  // configurar e validar o segundo fator. Renderiza NO LUGAR (sem navegar, para
+  // não criar loop). A trava real é no banco (private.escritorio_ativo); isto é
+  // a porta na tela. Cliente do portal não é obrigado (private.exige_2fa).
+  if (precisa2fa) {
+    return <Portao2fa />;
   }
 
   // RBAC multi-tenant: sem escritório ativo não há o que mostrar — toda consulta
