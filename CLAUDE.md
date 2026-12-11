@@ -114,12 +114,13 @@ node scripts/msc-sql.mjs --local --file planning/sql-migrations/migration_x.sql
 - Gestão da equipe pela UI (`/equipe`, RPCs em migration_equipe_admin_desligar): `definir_admin`, `desligar_interno` (não apaga: `ativo=false` + ban no auth + tarefas abertas/agenda futura migram pra outra pessoa; histórico fica no nome), `reativar_interno`.
 - Autoria em tarefas (migration_tarefas_autoria): `created_by`, `status_alterado_por/_em` via trigger; exclusões vão pra `tarefas_excluidas`.
 
-## Portal do cliente (branch `feat/portal-cliente`, só local por enquanto)
+## Portal do cliente (em produção desde 2026-12-11, dormente)
 
 Acesso de leitura do cliente final ao próprio caso, **opcional por escritório**
 (módulo `escritorio_integracoes` tipo `portal_cliente`). Desenho em
-planning/PORTAL_CLIENTE.md. Enquanto não sobe ao staging, o resto deste arquivo
-vale; quando subir, os **túneis** do portal (fonte única) são:
+planning/PORTAL_CLIENTE.md. **Em produção desde o release de 2026-12-11 (#596),
+porém DORMENTE: o módulo é opt-in por escritório e nenhum está ligado — nada muda
+pro usuário até ligar.** Os **túneis** do portal (fonte única) são:
 - **Acesso a um caso nas RPCs de leitura**: `private.caso_acessivel_por_mim(caso)`
   (interno, `caso_do_parceiro` — desligado-safe — ou `caso_do_cliente`). Nunca
   `casos.parceiro_id = auth.uid()` cru num CTE de RPC (ignora o desligamento).
@@ -138,11 +139,12 @@ vale; quando subir, os **túneis** do portal (fonte única) são:
 - `visivel_cliente`/`download_cliente` valem no banco (RLS + policy de storage),
   não só na tela. Glossário: termos `portal-cliente` e `visivel-cliente`.
 
-## RBAC multi-tenant (branch `feat/rbac-multi-tenant`, só local por enquanto)
+## RBAC multi-tenant (em produção)
 
 Desenho em planning/MULTI_TENANT_RBAC.md (§0 = estado real), decisões D23–D25, teste em
-planning/RBAC_TESTE_LOCAL.md. Enquanto não chega ao staging, o resto deste arquivo descreve
-o sistema em produção. Quando chegar, vale o seguinte:
+planning/RBAC_TESTE_LOCAL.md. **Já está em produção** — a branch `feat/rbac-multi-tenant`
+não existe mais e `membros`/`papeis`/`escritorio_ativo`/`tem_permissao` estão na `main`.
+O sistema abaixo é o vigente:
 
 - **Escritório ativo** = header `x-escritorio-id` que o front manda em toda chamada
   (`src/lib/supabase.ts`), conferido no banco por `private.escritorio_ativo()` contra
