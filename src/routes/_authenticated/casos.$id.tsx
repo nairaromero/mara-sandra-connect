@@ -199,6 +199,10 @@ interface Cliente {
   observacoes: string | null;
   ti_customer_id: number | null;
   usuario_id: string | null;
+  // Login do portal (usuarios.email) quando o cliente tem acesso — é o e-mail
+  // "de verdade" (pra onde vão as notificações). O card e o diálogo leem daqui,
+  // não de clientes.email, para não divergirem.
+  usuario?: { email: string | null } | null;
 }
 
 interface ParceiroLite {
@@ -816,7 +820,7 @@ function CasoDetalhePage() {
         supabase
           .from("clientes")
           .select(
-            "id, nome, cpf, data_nascimento, telefone, email, email_secundario, endereco, observacoes, ti_customer_id, usuario_id",
+            "id, nome, cpf, data_nascimento, telefone, email, email_secundario, endereco, observacoes, ti_customer_id, usuario_id, usuario:usuario_id(email)",
           )
           .eq("id", casoData.cliente_id)
           .maybeSingle(),
@@ -1582,13 +1586,9 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
     setClDataNascimento(cliente.data_nascimento || "");
     setClTelefone(cliente.telefone || "");
     setClEmailSecundario(cliente.email_secundario || "");
-    // O "E-mail" edita o LOGIN do portal (usuarios.email) — é pra onde vão as
-    // notificações. Carrega o login atual para prefill e para decidir a troca.
-    let login = "";
-    if (cliente.usuario_id) {
-      const { data: u } = await supabase.from("usuarios").select("email").eq("id", cliente.usuario_id).maybeSingle();
-      login = (u?.email as string | undefined) || "";
-    }
+    // O "E-mail" edita o LOGIN do portal (usuarios.email), que vem no fetch do
+    // cliente — mesma fonte do card, para não divergirem.
+    const login = cliente.usuario?.email ?? "";
     setClLoginAtual(login);
     setClEmail(login || cliente.email || "");
     setClEndereco(cliente.endereco || "");
@@ -1958,7 +1958,9 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
             </div>
             <Linha label="Nascimento" valor={formatDate(cliente.data_nascimento)} />
             {isInterno && pode("clientes:ler_contato") && <Linha label="Telefone" valor={formatarTelefone(cliente.telefone) || "-"} />}
-            {isInterno && pode("clientes:ler_contato") && <Linha label="E-mail" valor={cliente.email || "-"} />}
+            {isInterno && pode("clientes:ler_contato") && (
+              <Linha label="E-mail" valor={cliente.usuario?.email ?? cliente.email ?? "-"} />
+            )}
             {isInterno && pode("clientes:ler_contato") && cliente.email_secundario && (
               <Linha label="E-mail secundário" valor={cliente.email_secundario} />
             )}
