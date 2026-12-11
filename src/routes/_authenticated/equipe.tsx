@@ -53,7 +53,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { PermissoesSheet } from "@/components/equipe/permissoes-sheet";
-import { status2faDoEscritorio, redefinir2fa } from "@/lib/mfa/admin";
+import { status2faDoEscritorio } from "@/lib/mfa/admin";
+import { useRedefinir2fa } from "@/lib/mfa/use-redefinir-2fa";
+import { Status2faBadge } from "@/components/mfa/status-2fa-badge";
 
 export const Route = createFileRoute("/_authenticated/equipe")({
   component: EquipePage,
@@ -95,7 +97,7 @@ function EquipePage() {
   // 2FA por pessoa (só admin vê/redefine). Mapa usuario_id -> tem fator.
   const [status2fa, setStatus2fa] = useState<Map<string, boolean>>(new Map());
   const [reset2faAlvo, setReset2faAlvo] = useState<InternoRow | null>(null);
-  const [resetando2fa, setResetando2fa] = useState(false);
+  const { resetando: resetando2fa, redefinir: redefinir2faAcao } = useRedefinir2fa();
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -148,20 +150,19 @@ function EquipePage() {
       setLista(linhas);
     }
     if (!papeisResp.error) setPapeis((papeisResp.data ?? []) as Array<PapelInterno>);
-    // Status de 2FA só para admin (a RPC recusa os demais). Não fatal.
-    if (isAdmin) {
-      try {
-        setStatus2fa(await status2faDoEscritorio());
-      } catch (e) {
-        console.warn("status 2fa:", e);
-      }
-    }
     setCarregando(false);
-  }, [isAdmin]);
+  }, []);
 
   useEffect(() => {
     if (isInterno) carregar();
   }, [isInterno, carregar]);
+
+  // Status de 2FA por pessoa: só admin (a RPC recusa os demais); carrega quando
+  // isAdmin resolve, sem forçar recarga da lista inteira da equipe.
+  useEffect(() => {
+    if (!isAdmin) return;
+    status2faDoEscritorio().then(setStatus2fa).catch((e) => console.warn("status 2fa:", e));
+  }, [isAdmin]);
 
   async function convidar() {
     const emailNorm = email.trim().toLowerCase();
@@ -336,21 +337,10 @@ function EquipePage() {
   // ---- Redefinir 2FA (perdeu o aparelho) ----
   async function resetar2faConfirmado() {
     if (!reset2faAlvo) return;
-    setResetando2fa(true);
-    try {
-      const n = await redefinir2fa(reset2faAlvo.id);
-      toast.success(
-        `Verificação em duas etapas de ${reset2faAlvo.nome ?? "pessoa"} redefinida` +
-          (n ? ` (${n} fator(es) removido(s))` : "") + ".",
-      );
+    await redefinir2faAcao(reset2faAlvo.id, reset2faAlvo.nome, async () => {
       setReset2faAlvo(null);
-      carregar();
-    } catch (err) {
-      console.error(err);
-      toast.error((err as { message?: string }).message || "Falha ao redefinir 2FA");
-    } finally {
-      setResetando2fa(false);
-    }
+      if (isAdmin) setStatus2fa(await status2faDoEscritorio());
+    });
   }
 
   const [mostrarDesligados, setMostrarDesligados] = useState(false);
@@ -513,18 +503,7 @@ function EquipePage() {
                           >
                             {u.ativo ? "ativo" : "inativo"}
                           </Badge>
-                          {isAdmin && (
-                            status2fa.get(u.id) ? (
-                              <Badge variant="outline" className="text-xs border-emerald-300 text-emerald-700">
-                                <ShieldCheck className="h-3 w-3 mr-1" />
-                                2FA
-                              </Badge>
-                            ) : (
-                              <Badge variant="outline" className="text-xs border-amber-300 text-amber-700">
-                                sem 2FA
-                              </Badge>
-                            )
-                          )}
+                          {isAdmin && <Status2faBadge tem={!!status2fa.get(u.id)} />}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button
@@ -586,9 +565,14 @@ function EquipePage() {
                                   </DropdownMenuItem>
                                 ))}
                               {isAdmin && (
-                                <DropdownMenuItem onSelect={() => setReset2faAlvo(u)}>
+                                <DropdownMenuItem disabled={souEu} onSelect={() => setReset2faAlvo(u)}>
                                   <KeyRound className="h-4 w-4" />
                                   Redefinir 2FA
+                                  {souEu && (
+                                    <span className="text-xs text-muted-foreground ml-1">
+                                      (a sua é em Segurança)
+                                    </span>
+                                  )}
                                 </DropdownMenuItem>
                               )}
                               <DropdownMenuSeparator />

@@ -26,7 +26,9 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useVerComoParceiro } from "@/hooks/use-ver-como-parceiro";
 import { supabase } from "@/lib/supabase";
-import { status2faDoEscritorio, redefinir2fa } from "@/lib/mfa/admin";
+import { status2faDoEscritorio } from "@/lib/mfa/admin";
+import { useRedefinir2fa } from "@/lib/mfa/use-redefinir-2fa";
+import { Status2faBadge } from "@/components/mfa/status-2fa-badge";
 import { formatarBR } from "@/lib/fuso";
 import { formatarTelefone, telefoneCompleto } from "@/lib/telefone";
 import { TelefoneComPais } from "@/components/telefone-com-pais";
@@ -286,7 +288,7 @@ function ParceirosPage() {
   // 2FA por parceiro (só admin vê/redefine), dentro do diálogo de edição.
   const [status2fa, setStatus2fa] = useState<Map<string, boolean>>(new Map());
   const [confirmarReset2fa, setConfirmarReset2fa] = useState(false);
-  const [resetando2fa, setResetando2fa] = useState(false);
+  const { resetando: resetando2fa, redefinir: redefinir2faAcao } = useRedefinir2fa();
   const [editNome, setEditNome] = useState("");
   const [editEmail, setEditEmail] = useState("");
   // E-mails em cópia, digitados separados por vírgula. O principal é o login.
@@ -426,21 +428,10 @@ function ParceirosPage() {
   // ---- Redefinir 2FA do parceiro (perdeu o aparelho) ----
   async function resetar2faParceiro() {
     if (!editAlvo) return;
-    setResetando2fa(true);
-    try {
-      const n = await redefinir2fa(editAlvo.id);
-      toast.success(
-        `Verificação em duas etapas de ${editAlvo.nome ?? "parceiro"} redefinida` +
-          (n ? ` (${n} fator(es) removido(s))` : "") + ".",
-      );
+    await redefinir2faAcao(editAlvo.id, editAlvo.nome, async () => {
       setConfirmarReset2fa(false);
       if (isAdmin) setStatus2fa(await status2faDoEscritorio());
-    } catch (err) {
-      console.error(err);
-      toast.error((err as { message?: string }).message || "Falha ao redefinir 2FA");
-    } finally {
-      setResetando2fa(false);
-    }
+    });
   }
 
   async function salvarEdit() {
@@ -1476,17 +1467,7 @@ function ParceirosPage() {
                 <div className="rounded border bg-muted/30 p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium">Verificação em duas etapas</span>
-                    <Badge
-                      variant="outline"
-                      className={
-                        "text-xs " +
-                        (status2fa.get(editAlvo.id)
-                          ? "border-emerald-300 text-emerald-700"
-                          : "border-amber-300 text-amber-700")
-                      }
-                    >
-                      {status2fa.get(editAlvo.id) ? "ativa" : "sem 2FA"}
-                    </Badge>
+                    <Status2faBadge tem={!!status2fa.get(editAlvo.id)} />
                   </div>
                   {!confirmarReset2fa ? (
                     <Button

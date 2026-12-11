@@ -33,7 +33,8 @@ serve(async (req) => {
     return jsonResponse({ error: "body json inválido" }, 400);
   }
   const alvo = String(body.usuario_id ?? "").trim();
-  if (!/^[0-9a-f-]{36}$/i.test(alvo)) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(alvo)) {
+    // uuid canônico: um id torto vira 400 (não um 503 de erro de cast lá no .eq).
     return jsonResponse({ error: "usuario_id inválido" }, 400);
   }
 
@@ -56,24 +57,28 @@ serve(async (req) => {
   }
   const fatores = lista?.factors ?? [];
 
+  // Trilha: mudança de acesso audita (migration_rbac_25). tipo_ator/ator/escritório
+  // vêm do `quem` — o túnel não deixa forjar. Registra o que FOI removido, mesmo
+  // se um deleteFactor falhar no meio (senão a remoção parcial fica sem rastro).
   let removidos = 0;
+  const trilha = (parcial: boolean) =>
+    auditar(quem, {
+      acao: "membro.2fa_redefinido",
+      recurso: "usuarios",
+      recurso_id: alvo,
+      detalhes: { fatores_removidos: removidos, ...(parcial ? { parcial: true } : {}) },
+    });
+
   for (const f of fatores) {
     const { error } = await quem.admin.auth.admin.mfa.deleteFactor({ id: f.id, userId: alvo });
     if (error) {
       console.error("redefinir-2fa: deleteFactor", f.id, error.message);
+      if (removidos > 0) await trilha(true);
       return jsonResponse({ error: "falha ao remover um fator", removidos }, 502);
     }
     removidos++;
   }
 
-  // Trilha: mudança de acesso audita (migration_rbac_25). tipo_ator/ator/escritório
-  // vêm do `quem` — o túnel não deixa forjar.
-  await auditar(quem, {
-    acao: "membro.2fa_redefinido",
-    recurso: "usuarios",
-    recurso_id: alvo,
-    detalhes: { fatores_removidos: removidos },
-  });
-
+  await trilha(false);
   return jsonResponse({ ok: true, removidos });
 });
