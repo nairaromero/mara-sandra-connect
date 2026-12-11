@@ -44,6 +44,7 @@ export const ROTULO_ACAO: Record<string, string> = {
   "parceiro.reativado": "Reativou um parceiro",
   "parceiro.excluido": "Excluiu um parceiro",
   "cliente.excluido": "Excluiu um cliente e o que era dele",
+  "cliente.email_login_alterado": "Trocou o e-mail de login de um cliente",
   "integracao.salvar": "Salvou uma credencial de integração",
   "integracao.testar": "Testou uma integração",
   "integracao.token": "Gerou um token de integração",

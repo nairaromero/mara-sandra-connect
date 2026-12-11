@@ -193,6 +193,9 @@ verify_jwt = true
 [functions.convidar-cliente]
 verify_jwt = true
 
+[functions.trocar-login-cliente]
+verify_jwt = true
+
 [functions.update-parceiro]
 verify_jwt = true
 

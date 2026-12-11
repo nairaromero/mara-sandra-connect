@@ -194,9 +194,11 @@ interface Cliente {
   data_nascimento: string | null;
   telefone: string | null;
   email: string | null;
+  email_secundario: string | null;
   endereco: string | null;
   observacoes: string | null;
   ti_customer_id: number | null;
+  usuario_id: string | null;
 }
 
 interface ParceiroLite {
@@ -814,7 +816,7 @@ function CasoDetalhePage() {
         supabase
           .from("clientes")
           .select(
-            "id, nome, cpf, data_nascimento, telefone, email, endereco, observacoes, ti_customer_id",
+            "id, nome, cpf, data_nascimento, telefone, email, email_secundario, endereco, observacoes, ti_customer_id, usuario_id",
           )
           .eq("id", casoData.cliente_id)
           .maybeSingle(),
@@ -1560,6 +1562,12 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
   const [clDataNascimento, setClDataNascimento] = useState("");
   const [clTelefone, setClTelefone] = useState("");
   const [clEmail, setClEmail] = useState("");
+  const [clEmailSecundario, setClEmailSecundario] = useState("");
+  // Login do portal (usuarios.email) do cliente, carregado ao abrir o dialog.
+  // "" = cliente sem acesso. Serve para decidir se mexer no "E-mail" troca o login.
+  const [clLoginAtual, setClLoginAtual] = useState("");
+  // Diálogo "novo login × secundário": guarda o e-mail digitado até a escolha.
+  const [decisaoLogin, setDecisaoLogin] = useState<{ novoEmail: string } | null>(null);
   const [clEndereco, setClEndereco] = useState("");
   const [clObservacoes, setClObservacoes] = useState("");
   // Campo senha no modal de editar cliente. Sempre comeca vazio - se ficar
@@ -1573,7 +1581,16 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
     setClNome(cliente.nome);
     setClDataNascimento(cliente.data_nascimento || "");
     setClTelefone(cliente.telefone || "");
-    setClEmail(cliente.email || "");
+    setClEmailSecundario(cliente.email_secundario || "");
+    // O "E-mail" edita o LOGIN do portal (usuarios.email) — é pra onde vão as
+    // notificações. Carrega o login atual para prefill e para decidir a troca.
+    let login = "";
+    if (cliente.usuario_id) {
+      const { data: u } = await supabase.from("usuarios").select("email").eq("id", cliente.usuario_id).maybeSingle();
+      login = (u?.email as string | undefined) || "";
+    }
+    setClLoginAtual(login);
+    setClEmail(login || cliente.email || "");
     setClEndereco(cliente.endereco || "");
     setClObservacoes(cliente.observacoes || "");
     setClSenhaMeuInss("");
@@ -1613,6 +1630,26 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
         return;
       }
     }
+    // O "E-mail" edita o LOGIN do portal. Se mudou E o cliente já tem acesso, a
+    // pessoa decide: é o novo login (troca de acesso) ou um e-mail secundário.
+    const emailNovo = clEmail.trim().toLowerCase();
+    const loginAtual = clLoginAtual.trim().toLowerCase();
+    if (clLoginAtual && emailNovo && emailNovo !== loginAtual) {
+      setDecisaoLogin({ novoEmail: clEmail.trim() });
+      return;
+    }
+    await aplicarSalvar(true, clEmail.trim() || null);
+  }
+
+  // Grava cliente + caso. `incluirEmail=false` quando o login já foi trocado
+  // pela edge (ela já atualizou clientes.email). `emailSecundario` pode ser
+  // passado explicitamente (o estado é assíncrono no fluxo do diálogo).
+  async function aplicarSalvar(
+    incluirEmail: boolean,
+    emailPrincipal: string | null,
+    emailSecundario?: string | null,
+  ) {
+    const sec = emailSecundario !== undefined ? emailSecundario : clEmailSecundario.trim() || null;
     setClSalvando(true);
     try {
       // Atualiza o caso (edicao unificada cliente + caso) - so interno.
@@ -1637,9 +1674,10 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
         nome: clNome.trim(),
         data_nascimento: clDataNascimento || null,
         telefone: clTelefone.trim() || null,
-        email: clEmail.trim() || null,
+        email_secundario: sec,
         endereco: clEndereco.trim() || null,
       };
+      if (incluirEmail) updatePayload.email = emailPrincipal;
       if (isInterno) {
         updatePayload.observacoes = clObservacoes.trim() || null;
       }
@@ -1685,6 +1723,43 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
     } finally {
       setClSalvando(false);
     }
+  }
+
+  // Escolha "novo login": troca a conta de portal e manda link novo (edge),
+  // depois grava o resto sem tocar no e-mail (a edge já atualizou clientes.email).
+  async function confirmarNovoLogin() {
+    if (!decisaoLogin) return;
+    const novo = decisaoLogin.novoEmail;
+    setClSalvando(true);
+    try {
+      const resp = await supabase.functions.invoke("trocar-login-cliente", {
+        body: { cliente_id: cliente.id, novo_email: novo, redirect_to: `${window.location.origin}/portal` },
+      });
+      const data = resp.data as { ok?: boolean; error?: string; warning?: string } | null;
+      if (resp.error || data?.error || !data?.ok) {
+        throw new Error(data?.error || resp.error?.message || "Não consegui trocar o login");
+      }
+      setClLoginAtual(novo);
+      if (data.warning) toast.warning(data.warning);
+      else toast.success("Login trocado — link de acesso enviado ao novo e-mail");
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || "Não consegui trocar o login");
+      setClSalvando(false);
+      return;
+    }
+    setClSalvando(false);
+    setDecisaoLogin(null);
+    await aplicarSalvar(false, null);
+  }
+
+  // Escolha "e-mail secundário": o digitado vira contato; o login fica como está.
+  async function confirmarSecundario() {
+    if (!decisaoLogin) return;
+    const sec = decisaoLogin.novoEmail;
+    setClEmailSecundario(sec);
+    setClEmail(clLoginAtual);
+    setDecisaoLogin(null);
+    await aplicarSalvar(true, clLoginAtual || null, sec);
   }
 
   // ---- Excluir cliente (interno only, destrutivo) ----
@@ -1884,6 +1959,9 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
             <Linha label="Nascimento" valor={formatDate(cliente.data_nascimento)} />
             {isInterno && pode("clientes:ler_contato") && <Linha label="Telefone" valor={formatarTelefone(cliente.telefone) || "-"} />}
             {isInterno && pode("clientes:ler_contato") && <Linha label="E-mail" valor={cliente.email || "-"} />}
+            {isInterno && pode("clientes:ler_contato") && cliente.email_secundario && (
+              <Linha label="E-mail secundário" valor={cliente.email_secundario} />
+            )}
             {isInterno && pode("clientes:ler_contato") && (
               // Senha MEU INSS inline: olhinho revela (RPC com audit) e o copiar ao lado.
               <div className="pt-2 border-t flex items-center justify-between gap-2">
@@ -2016,12 +2094,30 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
                   <TelefoneComPais value={clTelefone} onChange={setClTelefone} />
                 </div>
                 <div>
-                  <Label className="text-xs">E-mail</Label>
+                  <Label className="text-xs">E-mail{clLoginAtual ? " (login do portal)" : ""}</Label>
                   <Input
                     type="email"
                     value={clEmail}
                     onChange={(e) => setClEmail(e.target.value)}
                   />
+                  {clLoginAtual && (
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      É o login do cliente e para onde vão as notificações. Ao trocar, você escolhe
+                      se é o novo login (com re-envio de acesso) ou um e-mail secundário.
+                    </p>
+                  )}
+                  {clEmailSecundario && (
+                    <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1 flex-wrap">
+                      Secundário: <span className="font-medium break-all">{clEmailSecundario}</span>
+                      <button
+                        type="button"
+                        className="underline hover:text-foreground"
+                        onClick={() => setClEmailSecundario("")}
+                      >
+                        remover
+                      </button>
+                    </p>
+                  )}
                 </div>
                 <div>
                   <Label className="text-xs">Endereço</Label>
@@ -2191,6 +2287,36 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
               </DialogFooter>
             </DialogContent>
           </Dialog>
+          {/* Trocar o "E-mail" de um cliente com acesso: é o novo login (troca de
+            acesso + link novo) ou só um e-mail secundário de contato? */}
+          <AlertDialog
+            open={decisaoLogin !== null}
+            onOpenChange={(o) => {
+              if (!o) setDecisaoLogin(null);
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Este e-mail é o novo login do cliente?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  <span className="font-medium break-all">{decisaoLogin?.novoEmail}</span> — quer que
+                  vire o <strong>login do portal</strong> (o acesso e as notificações passam para ele, e
+                  enviamos um link de acesso ao novo e-mail; o login antigo deixa de funcionar na hora),
+                  ou é só um <strong>e-mail secundário</strong> de contato?
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter className="flex-col sm:flex-row gap-2">
+                <AlertDialogCancel disabled={clSalvando}>Cancelar</AlertDialogCancel>
+                <Button variant="outline" disabled={clSalvando} onClick={() => void confirmarSecundario()}>
+                  É secundário (só contato)
+                </Button>
+                <Button disabled={clSalvando} onClick={() => void confirmarNovoLogin()}>
+                  {clSalvando ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}
+                  Trocar o login
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
           {/* AlertDialog de confirmacao de exclusao. Acao destrutiva amplia o
             consentimento explicito do usuario - lista o que vai sumir. */}
           {isInterno && pode("clientes:excluir") && (
