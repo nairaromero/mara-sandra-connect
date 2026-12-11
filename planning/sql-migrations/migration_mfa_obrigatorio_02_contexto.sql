@@ -54,6 +54,9 @@ as $function$
 $function$;
 
 grant execute on function public.meu_2fa() to authenticated;
+-- Tira o EXECUTE que o Postgres dá a PUBLIC por padrão ao criar a função: RPC de
+-- produto não é do anon (mesma regra de meu_contexto/minhas_permissoes).
+revoke execute on function public.meu_2fa() from public, anon;
 
 create or replace function public.status_2fa_do_escritorio()
 returns table(usuario_id uuid, tem_2fa boolean)
@@ -85,3 +88,4 @@ end;
 $function$;
 
 grant execute on function public.status_2fa_do_escritorio() to authenticated;
+revoke execute on function public.status_2fa_do_escritorio() from public, anon;
