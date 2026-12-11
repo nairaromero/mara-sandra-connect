@@ -39,6 +39,7 @@ export type AcaoAuditada =
   | "parceiro.convidado"
   | "parceiro.email_alterado"
   | "parceiro.excluido"
+  | "cliente.email_login_alterado"
   | "integracao.salvar"
   | "integracao.testar"
   | "integracao.token"
