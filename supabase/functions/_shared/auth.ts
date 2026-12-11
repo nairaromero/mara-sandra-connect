@@ -149,6 +149,28 @@ export async function exigirUsuario(
     },
   });
 
+  // 2FA obrigatório (#261): com a chave ligada, a sessão da pessoa precisa ter
+  // passado pelo segundo fator (AAL2) ANTES de qualquer função de produto. A
+  // decisão é a MESMA do banco e da tela (public.meu_2fa) — não é reimplementada
+  // aqui. Vem antes de meu_contexto de propósito: com a trava ligada,
+  // escritorio_ativo já devolve null e meu_contexto responderia "sem escritório"
+  // (403 genérico); o 403 explícito de 2FA é claro para a tela e fecha o caminho
+  // do service role, que ignora a RLS. meu_2fa decide por membros, não pelo AAL
+  // do cliente, então vale mesmo em AAL1. Banco sem a migration → segue.
+  const { data: mfa, error: erroMfa } = await rls.rpc("meu_2fa");
+  if (erroMfa) {
+    const semMfaRpc = erroMfa.code === "PGRST202" || /meu_2fa/.test(erroMfa.message ?? "");
+    if (!semMfaRpc) {
+      console.error("falha ao ler meu_2fa de", uid, erroMfa.message);
+      return jsonResponse({ error: "falha ao verificar o usuário" }, 503);
+    }
+  } else {
+    const m = (Array.isArray(mfa) ? mfa[0] : mfa) as { exige?: boolean; aal?: string } | undefined;
+    if (m?.exige && m.aal !== "aal2") {
+      return jsonResponse({ error: "verificação em duas etapas exigida", code: "mfa_requerido" }, 403);
+    }
+  }
+
   // Papel e status vêm do VÍNCULO no escritório ativo. Zero linhas = sem
   // escritório (sem vínculo, desligada, ou escritório suspenso).
   const { data: ctx, error: erroCtx } = await rls.rpc("meu_contexto");

@@ -66,8 +66,8 @@ export function DuasEtapasCard() {
           )}
         </CardTitle>
         <CardDescription>
-          Além da senha, um código do aplicativo autenticador a cada entrada. Obrigatória para a equipe do QG;
-          recomendada para administradores.
+          Além da senha, um código do aplicativo autenticador a cada entrada. Pode ser exigida de toda a equipe pelo
+          escritório; sempre recomendada.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -97,6 +97,7 @@ export function DuasEtapasCard() {
         {etapa === "cadastrar" && (
           <VerificacaoDuasEtapas
             modo="cadastrar"
+            guia
             onPronto={() => {
               toast.success("Verificação em duas etapas ativada.");
               setEtapa("nada");

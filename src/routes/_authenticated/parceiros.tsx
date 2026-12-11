@@ -20,11 +20,13 @@ import {
   UserCheck,
   HardDrive,
   Eye,
+  KeyRound,
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
 import { useVerComoParceiro } from "@/hooks/use-ver-como-parceiro";
 import { supabase } from "@/lib/supabase";
+import { status2faDoEscritorio, redefinir2fa } from "@/lib/mfa/admin";
 import { formatarBR } from "@/lib/fuso";
 import { formatarTelefone, telefoneCompleto } from "@/lib/telefone";
 import { TelefoneComPais } from "@/components/telefone-com-pais";
@@ -281,6 +283,10 @@ function ParceirosPage() {
   // + envia novo magic link se email mudou.
   const [editAberto, setEditAberto] = useState(false);
   const [editAlvo, setEditAlvo] = useState<ParceiroRow | null>(null);
+  // 2FA por parceiro (só admin vê/redefine), dentro do diálogo de edição.
+  const [status2fa, setStatus2fa] = useState<Map<string, boolean>>(new Map());
+  const [confirmarReset2fa, setConfirmarReset2fa] = useState(false);
+  const [resetando2fa, setResetando2fa] = useState(false);
   const [editNome, setEditNome] = useState("");
   const [editEmail, setEditEmail] = useState("");
   // E-mails em cópia, digitados separados por vírgula. O principal é o login.
@@ -410,7 +416,31 @@ function ParceirosPage() {
     setEditTelefone(p.telefone ?? "");
     setEditPercentual(String(p.percentual_parceiro ?? 30));
     setEditEnviarLink(false);
+    setConfirmarReset2fa(false);
+    if (isAdmin) {
+      status2faDoEscritorio().then(setStatus2fa).catch((e) => console.warn("status 2fa:", e));
+    }
     setEditAberto(true);
+  }
+
+  // ---- Redefinir 2FA do parceiro (perdeu o aparelho) ----
+  async function resetar2faParceiro() {
+    if (!editAlvo) return;
+    setResetando2fa(true);
+    try {
+      const n = await redefinir2fa(editAlvo.id);
+      toast.success(
+        `Verificação em duas etapas de ${editAlvo.nome ?? "parceiro"} redefinida` +
+          (n ? ` (${n} fator(es) removido(s))` : "") + ".",
+      );
+      setConfirmarReset2fa(false);
+      if (isAdmin) setStatus2fa(await status2faDoEscritorio());
+    } catch (err) {
+      console.error(err);
+      toast.error((err as { message?: string }).message || "Falha ao redefinir 2FA");
+    } finally {
+      setResetando2fa(false);
+    }
   }
 
   async function salvarEdit() {
@@ -1442,6 +1472,64 @@ function ParceirosPage() {
                 />
                 <span className="text-sm">Enviar novo link de acesso por e-mail ao salvar</span>
               </label>
+              {editAlvo && isAdmin && (
+                <div className="rounded border bg-muted/30 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium">Verificação em duas etapas</span>
+                    <Badge
+                      variant="outline"
+                      className={
+                        "text-xs " +
+                        (status2fa.get(editAlvo.id)
+                          ? "border-emerald-300 text-emerald-700"
+                          : "border-amber-300 text-amber-700")
+                      }
+                    >
+                      {status2fa.get(editAlvo.id) ? "ativa" : "sem 2FA"}
+                    </Badge>
+                  </div>
+                  {!confirmarReset2fa ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setConfirmarReset2fa(true)}
+                      disabled={!status2fa.get(editAlvo.id)}
+                    >
+                      <KeyRound className="h-4 w-4 mr-2" />
+                      Redefinir 2FA
+                    </Button>
+                  ) : (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground">
+                        Apaga o fator atual; o parceiro cadastra um novo no próximo login. Use quando ele perdeu o
+                        aparelho. Fica registrado na auditoria.
+                      </p>
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          onClick={resetar2faParceiro}
+                          disabled={resetando2fa}
+                        >
+                          {resetando2fa && <Loader2 className="h-3 w-3 mr-2 animate-spin" />}
+                          Confirmar
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setConfirmarReset2fa(false)}
+                          disabled={resetando2fa}
+                        >
+                          Cancelar
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             <DialogFooter>
               <Button variant="ghost" onClick={() => setEditAberto(false)} disabled={editSalvando}>
