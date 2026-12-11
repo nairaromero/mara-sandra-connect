@@ -144,7 +144,7 @@ export function VerificacaoDuasEtapas(props: {
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Abra o aplicativo autenticador (Google Authenticator, Authy, 1Password, Microsoft Authenticator…), leia o
+              Abra o aplicativo autenticador ({APPS_AUTENTICADOR.map((a) => a.nome).join(", ")}…), leia o
               QR ou digite a chave, e informe o código de 6 dígitos que ele mostrar.
             </p>
           )}

@@ -171,7 +171,7 @@ export const TERMOS: Array<Termo> = [
     papel: "parceiro",
     definicao:
       "Advogado de fora que indica clientes e acompanha só os casos que indicou (veja casos indicados), sem acesso aos outros casos do escritório nem à equipe. A lista abaixo, lida do banco agora, mostra o que o papel permite nesses casos. Entra pelo convite feito em Parceiros, define a senha e aceita os termos no primeiro acesso; enquanto não aceita a versão atual, não recebe dado de cliente por e-mail nem por WhatsApp.",
-    veja: ["indicados", "parceria", "visivel-parceiro", "repasse", "aceite-termos", "aviso-sem-aceite", "autorizacao-contato"],
+    veja: ["indicados", "parceria", "visivel-parceiro", "repasse", "aceite-termos", "aviso-sem-aceite", "autorizacao-contato", "duas-etapas"],
   },
   {
     id: "interno",
@@ -209,7 +209,7 @@ export const TERMOS: Array<Termo> = [
     publico: "interno",
     definicao:
       "A tela de quem tem acesso interno ao escritório: papel de cada um, convite com papel, “Tornar …” para trocar o papel, desligar e reativar, e o painel de permissões de cada pessoa. Abre para quem gerencia a equipe — normalmente o administrador, mas essa permissão pode ser concedida a alguém sem tornar essa pessoa administradora. Parceiros ficam na tela Parceiros, não aqui.",
-    veja: ["admin", "papel", "ajuste-de-permissao", "desligar"],
+    veja: ["admin", "papel", "ajuste-de-permissao", "desligar", "duas-etapas"],
   },
   {
     id: "desligar",
@@ -275,7 +275,7 @@ export const TERMOS: Array<Termo> = [
     sinonimos: ["MFA", "2FA", "autenticador", "código de 6 dígitos"],
     categoria: "papeis",
     definicao:
-      "Além da senha, um código de 6 dígitos do aplicativo autenticador (Google Authenticator, Microsoft Authenticator, Authy, 1Password…) a cada entrada. Qualquer pessoa ativa a sua em Configurações → Segurança, lendo o QR. O escritório pode torná-la obrigatória para toda a equipe e os parceiros: quando está ligada, quem ainda não tem é levado a uma tela que ensina o passo a passo e cadastra o autenticador antes de usar o sistema, e a senha sozinha deixa de abrir os dados (a trava é no banco, não só na tela). Perdeu o aparelho? Um administrador do escritório redefine a verificação da pessoa, que cadastra de novo no próximo login. É sempre obrigatória no QG.",
+      "Além da senha, um código de 6 dígitos do aplicativo autenticador (Google Authenticator, Microsoft Authenticator, Authy, 1Password…) a cada entrada. Qualquer pessoa ativa ou desativa a sua em Configurações → Segurança, lendo o QR (para desativar, confirma o código atual). A plataforma pode torná-la obrigatória para toda a equipe e os parceiros — hoje está desligada; quando for ligada, quem ainda não tem é levado a uma tela que ensina o passo a passo e cadastra o autenticador antes de usar o sistema, a opção de desativar some, e a senha sozinha deixa de abrir os dados (a trava é no banco, não só na tela). Perdeu o aparelho? Um administrador do escritório redefine a verificação da pessoa, que cadastra de novo no próximo login. É sempre obrigatória no QG.",
     veja: ["sessao", "aal2"],
   },
   {

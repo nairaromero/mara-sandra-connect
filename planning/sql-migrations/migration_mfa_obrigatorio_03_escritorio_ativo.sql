@@ -10,6 +10,11 @@
 -- à parte, no túnel exigirUsuario (_shared/auth.ts). O QG (exigir_staff) não é
 -- tocado.
 --
+-- ORDEM: esta migration REQUER a _02 (usa private.exige_2fa). Aplicar sempre
+-- 01 → 02 → 03. Rodar a 03 sem a 02 faz escritorio_ativo() lançar em TODA
+-- avaliação de RLS (o sistema inteiro cai, não é no-op). Nunca reverter a 02
+-- deixando a 03 no ar.
+--
 -- Corpo copiado do pg_get_functiondef de PRODUÇÃO (md5 7c029f7d60021e6c175d5a415b6ead27,
 -- idêntico no staging em 2026-12-11) + o guard no topo. NÃO reescrever a partir de
 -- migration velha (migration_rbac_01): migrations posteriores podem ter mexido nela.
