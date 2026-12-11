@@ -21,10 +21,11 @@
 
 import { useEffect, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Clock, FileText, Loader2, RotateCcw, Send, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Eye, FileText, Loader2, RotateCcw, Send, XCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import type { TarefaComJoins } from "@/lib/tarefas/types";
@@ -65,6 +66,8 @@ export function AcompanhamentoSolicitacaoCliente({
   const [agindo, setAgindo] = useState<"conferir" | "requerer" | "cancelar" | "cobrar" | null>(null);
   const [modo, setModo] = useState<null | "requerer" | "cancelar">(null);
   const [motivo, setMotivo] = useState("");
+  // Preview do documento enviado: abre num modal (não numa aba nova).
+  const [preview, setPreview] = useState<{ url: string; nome: string } | null>(null);
 
   const stop = (e: MouseEvent) => {
     if (stopPropagation) e.stopPropagation();
@@ -112,11 +115,11 @@ export function AcompanhamentoSolicitacaoCliente({
     return () => { vivo = false; };
   }, [solicId, espId]);
 
-  async function visualizar(d: EnvioCliente) {
+  async function abrirPreview(d: EnvioCliente) {
     if (!d.storage_path) return;
-    const { data, error } = await supabase.storage.from("documentos").createSignedUrl(d.storage_path, 60);
+    const { data, error } = await supabase.storage.from("documentos").createSignedUrl(d.storage_path, 300);
     if (error || !data) { toast.error("Não consegui abrir o arquivo"); return; }
-    window.open(data.signedUrl, "_blank");
+    setPreview({ url: data.signedUrl, nome: d.nome_arquivo ?? "Documento" });
   }
 
   async function conferir() {
@@ -196,15 +199,25 @@ export function AcompanhamentoSolicitacaoCliente({
     <div className={cn("rounded-md border border-border bg-background px-3 py-2", compacto && "px-2 py-1.5")}>
       <p className="text-xs text-muted-foreground mb-1">O cliente enviou — a conferir:</p>
       {envios.map((d) => (
-        <button
-          key={d.id}
-          type="button"
-          onClick={(e) => { stop(e); void visualizar(d); }}
-          className="flex items-center gap-1.5 text-sm text-foreground hover:underline"
-        >
+        <div key={d.id} className="flex items-center gap-1.5 text-sm">
           <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate">{d.nome_arquivo ?? "Documento"}</span>
-        </button>
+          <button
+            type="button"
+            onClick={(e) => { stop(e); void abrirPreview(d); }}
+            className="truncate flex-1 text-left text-foreground hover:underline"
+          >
+            {d.nome_arquivo ?? "Documento"}
+          </button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 w-6 p-0 shrink-0"
+            title="Ver documento"
+            onClick={(e) => { stop(e); void abrirPreview(d); }}
+          >
+            <Eye className="h-3.5 w-3.5" />
+          </Button>
+        </div>
       ))}
     </div>
   ) : (
@@ -271,12 +284,35 @@ export function AcompanhamentoSolicitacaoCliente({
     </div>
   );
 
+  // Preview num modal (não numa aba nova): imagem como <img>, o resto (PDF etc.)
+  // num iframe, com atalho para abrir em nova aba.
+  const previewModal = preview ? (
+    <Dialog open onOpenChange={(o) => { if (!o) setPreview(null); }}>
+      <DialogContent className="max-w-4xl w-[95vw] p-0 gap-0" onClick={stop}>
+        <DialogHeader className="px-4 py-3 border-b">
+          <DialogTitle className="truncate text-sm">{preview.nome}</DialogTitle>
+        </DialogHeader>
+        {/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(preview.nome) ? (
+          <img src={preview.url} alt={preview.nome} className="max-h-[78vh] w-auto mx-auto object-contain" />
+        ) : (
+          <iframe src={preview.url} title={preview.nome} className="w-full h-[78vh] border-0" />
+        )}
+        <div className="px-4 py-2 border-t text-right">
+          <a href={preview.url} target="_blank" rel="noopener noreferrer" className="text-xs text-primary hover:underline">
+            Abrir em nova aba
+          </a>
+        </div>
+      </DialogContent>
+    </Dialog>
+  ) : null;
+
   // Card da atividade: enxuto, sem moldura, e os cliques não abrem o sheet.
   if (compacto) {
     return (
       <div className="space-y-2 pt-1 text-sm" onClick={stop}>
         {envioLista}
         {acoes}
+        {previewModal}
       </div>
     );
   }
@@ -303,6 +339,7 @@ export function AcompanhamentoSolicitacaoCliente({
           {acoes}
         </>
       )}
+      {previewModal}
     </div>
   );
 }
