@@ -80,7 +80,9 @@ async function fn(nome, jwt, escritorio, body) {
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-// ---------- TOTP (RFC 6238), igual ao da spec mfa ----------
+// ---------- TOTP (RFC 6238) — CÓPIA ESPELHO de e2e/totp.ts (fonte única) ----------
+// Mantida aqui só porque este roteiro é CommonJS e não importa o módulo .ts ESM.
+// Mudou o cálculo no e2e/totp.ts? Reflita aqui também.
 function base32Decode(s) {
   const alf = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   let bits = ""; const out = [];

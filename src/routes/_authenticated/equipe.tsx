@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   ChevronDown,
   ChevronRight,
+  KeyRound,
   Loader2,
   MoreVertical,
   RotateCcw,
@@ -52,6 +53,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { PermissoesSheet } from "@/components/equipe/permissoes-sheet";
+import { status2faDoEscritorio } from "@/lib/mfa/admin";
+import { useRedefinir2fa } from "@/lib/mfa/use-redefinir-2fa";
+import { Status2faBadge } from "@/components/mfa/status-2fa-badge";
 
 export const Route = createFileRoute("/_authenticated/equipe")({
   component: EquipePage,
@@ -77,7 +81,7 @@ interface PapelInterno {
 }
 
 function EquipePage() {
-  const { usuario, escritorio, pode } = useAuth();
+  const { usuario, escritorio, pode, isAdmin } = useAuth();
   // Só admin (Naira/Mara) entra aqui. Os demais internos nem veem o item
   // na sidebar; se caírem pela URL, levam aviso + redirect.
   // A página é de quem GERENCIA A EQUIPE — a mesma permissão que as RPCs
@@ -90,6 +94,10 @@ function EquipePage() {
   // Ajuste de permissões por pessoa (só admin; a RPC confere e audita).
   const [permissoesDe, setPermissoesDe] = useState<InternoRow | null>(null);
   const [carregando, setCarregando] = useState(true);
+  // 2FA por pessoa (só admin vê/redefine). Mapa usuario_id -> tem fator.
+  const [status2fa, setStatus2fa] = useState<Map<string, boolean>>(new Map());
+  const [reset2faAlvo, setReset2faAlvo] = useState<InternoRow | null>(null);
+  const { resetando: resetando2fa, redefinir: redefinir2faAcao } = useRedefinir2fa();
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -148,6 +156,13 @@ function EquipePage() {
   useEffect(() => {
     if (isInterno) carregar();
   }, [isInterno, carregar]);
+
+  // Status de 2FA por pessoa: só admin (a RPC recusa os demais); carrega quando
+  // isAdmin resolve, sem forçar recarga da lista inteira da equipe.
+  useEffect(() => {
+    if (!isAdmin) return;
+    status2faDoEscritorio().then(setStatus2fa).catch((e) => console.warn("status 2fa:", e));
+  }, [isAdmin]);
 
   async function convidar() {
     const emailNorm = email.trim().toLowerCase();
@@ -319,6 +334,15 @@ function EquipePage() {
     }
   }
 
+  // ---- Redefinir 2FA (perdeu o aparelho) ----
+  async function resetar2faConfirmado() {
+    if (!reset2faAlvo) return;
+    await redefinir2faAcao(reset2faAlvo.id, reset2faAlvo.nome, async () => {
+      setReset2faAlvo(null);
+      if (isAdmin) setStatus2fa(await status2faDoEscritorio());
+    });
+  }
+
   const [mostrarDesligados, setMostrarDesligados] = useState(false);
   const ativos = lista.filter((u) => !u.desligado_em);
   const desligados = lista.filter((u) => !!u.desligado_em);
@@ -479,6 +503,7 @@ function EquipePage() {
                           >
                             {u.ativo ? "ativo" : "inativo"}
                           </Badge>
+                          {isAdmin && <Status2faBadge tem={!!status2fa.get(u.id)} />}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button
@@ -539,6 +564,17 @@ function EquipePage() {
                                     Tornar {p.nome.toLowerCase()}
                                   </DropdownMenuItem>
                                 ))}
+                              {isAdmin && (
+                                <DropdownMenuItem disabled={souEu} onSelect={() => setReset2faAlvo(u)}>
+                                  <KeyRound className="h-4 w-4" />
+                                  Redefinir 2FA
+                                  {souEu && (
+                                    <span className="text-xs text-muted-foreground ml-1">
+                                      (a sua é em Segurança)
+                                    </span>
+                                  )}
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuSeparator />
                               <DropdownMenuItem
                                 disabled={souEu}
@@ -671,6 +707,39 @@ function EquipePage() {
               >
                 {desligando && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 Desligar
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Dialog: redefinir 2FA (quando a pessoa perdeu o aparelho) */}
+        <AlertDialog
+          open={reset2faAlvo !== null}
+          onOpenChange={(o) => {
+            if (!resetando2fa && !o) setReset2faAlvo(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Redefinir a verificação em duas etapas de {reset2faAlvo?.nome ?? "esta pessoa"}?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                Os fatores atuais são apagados. No próximo login a pessoa cadastra um autenticador novo.
+                Use quando ela perdeu o aparelho. A ação fica registrada na auditoria.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={resetando2fa}>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(e) => {
+                  e.preventDefault();
+                  resetar2faConfirmado();
+                }}
+                disabled={resetando2fa}
+              >
+                {resetando2fa && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                Redefinir
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

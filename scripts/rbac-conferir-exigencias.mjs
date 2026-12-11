@@ -273,6 +273,7 @@ const FN_DEVEM_AUDITAR = {
   "excluir-parceiro": "parceiro.excluido",
   "convidar-usuario": "equipe.convidado / parceiro.convidado",
   "gmail-oauth-callback": "integracao.caixa_conectada",
+  "redefinir-2fa": "membro.2fa_redefinido",
 };
 let conferidasFnAudita = 0;
 for (const [fn, acoes] of Object.entries(FN_DEVEM_AUDITAR)) {
@@ -365,7 +366,7 @@ for (const [origem, trilha] of TRILHAS) {
 // Função de GATILHO fica de fora: o Postgres confere o privilégio no
 // CREATE TRIGGER, não a cada disparo — foi a decisão da própria migration.
 // O que ela chama por dentro, não: ver a seção seguinte.
-const HELPERS_DE_POLICY = ["caso_do_parceiro", "is_admin", "is_interno", "parceiro_ativo"];
+const HELPERS_DE_POLICY = ["caso_do_parceiro", "is_admin", "is_interno", "parceiro_ativo", "caso_do_cliente", "sou_este_cliente"];
 const abertas = sql(`
   select r.routine_name as nome, r.grantee as quem
     from information_schema.routine_privileges r

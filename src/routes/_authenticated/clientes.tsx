@@ -11,6 +11,7 @@ import {
   Tag,
   Upload,
   UserCircle,
+  UserRoundPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -21,6 +22,13 @@ import { ClientOnly } from "@/components/client-only";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useIntegracoesEscritorio } from "@/hooks/use-integracoes";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -183,8 +191,38 @@ function StatusBadge({ status }: { status: string | null }) {
 // ===========================================================================
 
 function ClientesPage() {
-  const { usuario, pode } = useAuth();
+  const { usuario, pode, podeChamar } = useAuth();
   const isInterno = usuario?.tipo === "interno";
+  const { tem } = useIntegracoesEscritorio();
+  const portalLigado = tem("portal_cliente") === true;
+  // gate único: o que o SERVIDOR exige para convidar-cliente (exigencias.ts),
+  // não uma permissão escrita à mão.
+  const podeConvidarPortal = isInterno && portalLigado && podeChamar("convidar-cliente");
+  const [convidandoPortal, setConvidandoPortal] = useState<string | null>(null);
+
+  // Dá acesso ao portal a um cliente (edge convidar-cliente): cria o acesso e
+  // manda o magic link por e-mail. A function lê e-mail/escritório do cliente —
+  // aqui só mandamos o id.
+  async function convidarPortal(clienteId: string) {
+    setConvidandoPortal(clienteId);
+    try {
+      const { data, error } = await supabase.functions.invoke("convidar-cliente", {
+        body: { cliente_id: clienteId, redirect_to: `${window.location.origin}/login` },
+      });
+      const erroMsg = error?.message || (data as { error?: string } | null)?.error;
+      if (erroMsg) {
+        toast.error("Não consegui dar acesso", { description: erroMsg });
+        return;
+      }
+      if ((data as { ja_tinha_acesso?: boolean } | null)?.ja_tinha_acesso) {
+        toast.info("Esse cliente já tem acesso ao portal.");
+      } else {
+        toast.success("Convite enviado", { description: "O cliente recebe um link de acesso por e-mail." });
+      }
+    } finally {
+      setConvidandoPortal(null);
+    }
+  }
   const navigate = useNavigate();
   const [casos, setCasos] = useState<Array<CasoRow>>([]);
   const [loading, setLoading] = useState(true);
@@ -917,6 +955,32 @@ function ClientesPage() {
                             </TableCell>
                             <TableCell>
                               <div className="flex items-center gap-1 justify-end">
+                                {podeConvidarPortal && (
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-7 w-7"
+                                        title="Acesso ao portal do cliente"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        <UserRoundPlus className="h-4 w-4 text-muted-foreground" />
+                                      </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                                      <DropdownMenuItem
+                                        disabled={convidandoPortal === c.id}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void convidarPortal(c.id);
+                                        }}
+                                      >
+                                        {convidandoPortal === c.id ? "Enviando…" : "Dar acesso ao portal"}
+                                      </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                )}
                                 <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                               </div>
                             </TableCell>

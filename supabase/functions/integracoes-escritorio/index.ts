@@ -30,13 +30,16 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-const TIPOS = new Set(["whatsapp", "legalmail", "ti", "djen", "ia", "zapsign"]);
+const TIPOS = new Set(["whatsapp", "legalmail", "ti", "djen", "ia", "zapsign", "portal_cliente"]);
 // campos de config aceitos por tipo (o resto é descartado: nada de segredo em config)
 const CAMPOS: Record<string, string[]> = {
   whatsapp: ["base_url", "instance", "inbound_token", "numero"],
   legalmail: ["usuario"],
   ti: ["base_url", "usuario"],
   djen: [],
+  // Portal do cliente (módulo sem credencial externa): só o liga/desliga (ativo)
+  // por enquanto; a configuração de login entra junto com o portal (fase 1).
+  portal_cliente: [],
   // ZapSign (#517): produção ou sandbox; o token de entrada do webhook só nasce
   // por `gerar_token` (não se aceita um escolhido pela tela).
   zapsign: ["ambiente"],

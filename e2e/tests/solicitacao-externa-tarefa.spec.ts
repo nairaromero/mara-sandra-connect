@@ -45,6 +45,48 @@ async function criarExterna(tipo: string, prazoAt: string | null) {
   return data as { id: string; escritorio_id: string | null; prazo_at: string | null };
 }
 
+// Pedido AO CLIENTE pelo portal: origem externa + visivel_cliente. O guard da
+// migration 21 zera visivel_cliente se o caso estiver sem contato — por isso o
+// caso precisa estar com contato ligado.
+async function criarExternaAoCliente(tipo: string) {
+  await admin.from("casos").update({ contato_cliente: true }).eq("id", casoId);
+  const { data, error } = await admin
+    .from("solicitacoes_documento")
+    .insert({
+      caso_id: casoId,
+      tipo,
+      descricao: "[E2E] pedido ao cliente pelo portal",
+      status: "pendente",
+      origem: "externa",
+      solicitado_por: internoId,
+      visivel_cliente: true,
+    })
+    .select("id, visivel_cliente")
+    .single();
+  if (error) throw new Error(`seed externa ao cliente (${tipo}): ${error.message}`);
+  return data as { id: string; visivel_cliente: boolean };
+}
+
+const abertasParceiro = async (solic: string) =>
+  (
+    await admin
+      .from("tarefas")
+      .select("id")
+      .eq("origem_ref", `solicitacao:${solic}`)
+      .eq("status", "a_fazer")
+      .contains("metadata", { aguardando_parceiro: true })
+  ).data?.length ?? 0;
+
+const abertasCliente = async (solic: string) =>
+  (
+    await admin
+      .from("tarefas")
+      .select("id")
+      .eq("origem_ref", `solicitacao:${solic}`)
+      .eq("status", "a_fazer")
+      .contains("metadata", { acompanhamento_cliente_doc: true })
+  ).data?.length ?? 0;
+
 test.beforeAll(async () => {
   const { data: interno } = await admin
     .from("usuarios")
@@ -174,4 +216,47 @@ test("revogar exige motivo; com motivo dispensa, fecha a tarefa e deixa trilha",
 
   const trilha = await ultimaLinhaDaTrilha(escritorioId, "solicitacao.revogada");
   expect(trilha?.recurso_id).toBe(solicRevogar);
+});
+
+// Regressão (portal do cliente × #323): "Pedir ao cliente" grava origem=externa +
+// visivel_cliente, e os DOIS gatilhos disparavam na mesma linha — nascia também a
+// tarefa de parceiro, errada. Agora o pedido ao cliente abre SÓ a tarefa dele.
+test("pedido AO CLIENTE (externa + visível) abre só a tarefa do cliente, não a de parceiro", async () => {
+  const s = await criarExternaAoCliente("comprovante_residencia");
+  expect(s.visivel_cliente, "o guard de contato zerou visivel_cliente — caso sem contato?").toBe(true);
+
+  expect(await abertasParceiro(s.id), "pedido ao cliente não pode abrir a tarefa de parceiro").toBe(0);
+  expect(await abertasCliente(s.id), "a tarefa de acompanhamento do cliente deveria nascer").toBe(1);
+});
+
+test("ligar/desligar 'Pedir ao cliente' na edição troca a tarefa certa (parceiro ↔ cliente)", async () => {
+  await admin.from("casos").update({ contato_cliente: true }).eq("id", casoId);
+  const { data: s, error } = await admin
+    .from("solicitacoes_documento")
+    .insert({
+      caso_id: casoId,
+      tipo: "comprovante_residencia",
+      descricao: "[E2E] transição parceiro↔cliente",
+      status: "pendente",
+      origem: "externa",
+      solicitado_por: internoId,
+      visivel_cliente: false,
+    })
+    .select("id")
+    .single();
+  if (error) throw new Error(`seed transição: ${error.message}`);
+  const id = (s as { id: string }).id;
+
+  // Nasce como pedido ao parceiro.
+  expect(await abertasParceiro(id), "deveria nascer a tarefa de parceiro").toBe(1);
+  expect(await abertasCliente(id)).toBe(0);
+
+  // Liga "Pedir ao cliente" → a de parceiro cancela, a do cliente nasce.
+  await admin.from("solicitacoes_documento").update({ visivel_cliente: true }).eq("id", id);
+  expect(await abertasParceiro(id), "a tarefa de parceiro deveria cancelar ao virar pedido ao cliente").toBe(0);
+  expect(await abertasCliente(id), "a tarefa do cliente deveria nascer").toBe(1);
+
+  // Desliga de novo → a de parceiro volta.
+  await admin.from("solicitacoes_documento").update({ visivel_cliente: false }).eq("id", id);
+  expect(await abertasParceiro(id), "a tarefa de parceiro deveria voltar ao desligar 'pedir ao cliente'").toBe(1);
 });

@@ -120,6 +120,17 @@ export const RPC: Record<string, Exigencia> = {
   resetar_permissoes_do_membro: { permissao: "equipe:gerenciar" },
   aplicar_template: { permissao: "tarefas:gerenciar" },
   vincular_publicacao_dje: { permissao: "casos:editar" },
+  // a equipe liga/desliga os lembretes por e-mail do cliente (perfil no caso)
+  set_lembrete_cliente_escritorio: { permissao: "casos:editar" },
+  // a equipe liga/desliga TODO o contato com o cliente neste caso (Visão geral)
+  set_contato_cliente: { permissao: "casos:editar" },
+  // caso com parceiro: a equipe PEDE autorização ao parceiro antes de ligar
+  pedir_autorizacao_contato: { permissao: "casos:editar" },
+  // a equipe confere o documento que o cliente enviou pelo portal e atende o pedido
+  conferir_envio_cliente: { permissao: "casos:editar" },
+  // na tarefa de acompanhamento: pedir um novo documento ao cliente
+  requerer_novo_documento_cliente: { permissao: "casos:editar" },
+  cobrar_documento_cliente: { permissao: "casos:editar" },
   set_senha_meu_inss: { permissao: "senha_inss:ler" },
   // as outras duas RPCs da senha do Meu INSS (migration_senha_inss_parceiro_aceite,
   // 23/11) não tinham entrado no espelho — a régua rbac-exigencias acusava.
@@ -173,6 +184,9 @@ export const FUNCTION: Record<string, Exigencia> = {
   "sugerir-proxima-tarefa": { permissao: "ia:usar" },
   "mensagem-parceiro-exigencia": { permissao: "ia:usar" },
   "extrair-agendamento-pericia": { permissao: "ia:usar" },
+  // dá acesso ao portal a um cliente (cria auth user + magic link + vínculo)
+  "convidar-cliente": { permissao: "casos:editar" },
+  "trocar-login-cliente": { permissao: "casos:editar" },
   "sync-datajud-movimentacoes": { permissao: "casos:editar" },
   "sync-djen-caso": { permissao: "casos:editar" },
   "sync-legalmail-caso": { permissao: "casos:editar" },

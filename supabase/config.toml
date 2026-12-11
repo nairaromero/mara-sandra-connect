@@ -111,6 +111,12 @@ enabled = false
 [functions.resumo-parceiros]
 verify_jwt = false
 
+[functions.lembrete-cliente]
+verify_jwt = false
+
+[functions.notify-coleta-cliente]
+verify_jwt = false
+
 # cron (pg_net não manda JWT); a checagem é a assinatura de sistema
 [functions.digest-diario]
 verify_jwt = false
@@ -184,10 +190,20 @@ verify_jwt = true
 [functions.convidar-usuario]
 verify_jwt = true
 
+[functions.convidar-cliente]
+verify_jwt = true
+
+[functions.trocar-login-cliente]
+verify_jwt = true
+
 [functions.update-parceiro]
 verify_jwt = true
 
 [functions.excluir-parceiro]
+verify_jwt = true
+
+# admin do escritório redefine o 2FA de alguém (sessão de pessoa; a checagem é dentro)
+[functions.redefinir-2fa]
 verify_jwt = true
 
 [functions.gmail-oauth-start]

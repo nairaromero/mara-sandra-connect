@@ -3,6 +3,10 @@
 // crua — melhor do que sumir.
 
 export const ROTULO_ACAO: Record<string, string> = {
+  "caso.contato_cliente": "Ligou/desligou o contato com o cliente",
+  "caso.contato_pedido": "Pediu autorização de contato ao parceiro",
+  "caso.contato_pedido_cancelado": "Cancelou o pedido de autorização de contato",
+  "caso.contato_respondido": "Parceiro respondeu à autorização de contato",
   "suporte.solicitar": "Pediu acesso de suporte",
   "suporte.aprovar": "Aprovou o acesso de suporte",
   "suporte.recusar": "Recusou o acesso de suporte",
@@ -40,6 +44,7 @@ export const ROTULO_ACAO: Record<string, string> = {
   "parceiro.reativado": "Reativou um parceiro",
   "parceiro.excluido": "Excluiu um parceiro",
   "cliente.excluido": "Excluiu um cliente e o que era dele",
+  "cliente.email_login_alterado": "Trocou o e-mail de login de um cliente",
   "integracao.salvar": "Salvou uma credencial de integração",
   "integracao.testar": "Testou uma integração",
   "integracao.token": "Gerou um token de integração",

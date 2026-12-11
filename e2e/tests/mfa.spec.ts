@@ -14,49 +14,14 @@
 
 import { test, expect, type Browser, type BrowserContext } from "@playwright/test";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import { createHmac } from "node:crypto";
 import { ENV, PROJECT_REF } from "../env";
 import { adminClient } from "../supabase-admin";
 import { cursorVisivel } from "../cursor";
 import { limpezaLocal } from "../rbac";
+import { codigoNovo } from "../totp";
 
 const admin = adminClient();
 const DOM = "marasandraconnect.com";
-
-// ---- TOTP (RFC 6238) ----
-function base32Decode(s: string): Buffer {
-  const alfabeto = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  let bits = "";
-  for (const ch of s.toUpperCase().replace(/=+$/, "").replace(/\s+/g, "")) {
-    const v = alfabeto.indexOf(ch);
-    if (v < 0) throw new Error(`base32 inválido: ${ch}`);
-    bits += v.toString(2).padStart(5, "0");
-  }
-  const bytes: number[] = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
-  return Buffer.from(bytes);
-}
-function totp(secret: string, agora = Date.now()): string {
-  const contador = Math.floor(agora / 1000 / 30);
-  const buf = Buffer.alloc(8);
-  buf.writeBigUInt64BE(BigInt(contador));
-  const h = createHmac("sha1", base32Decode(secret)).update(buf).digest();
-  const o = h[h.length - 1] & 0xf;
-  const codigo = (((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1_000_000;
-  return codigo.toString().padStart(6, "0");
-}
-/** Um código por janela: se a janela atual já foi usada, espera a próxima. */
-let ultimaJanela = -1;
-async function codigoNovo(secret: string): Promise<string> {
-  let janela = Math.floor(Date.now() / 30000);
-  if (janela === ultimaJanela) {
-    const espera = (janela + 1) * 30000 - Date.now() + 500;
-    await new Promise((r) => setTimeout(r, espera));
-    janela = Math.floor(Date.now() / 30000);
-  }
-  ultimaJanela = janela;
-  return totp(secret);
-}
 
 async function sessaoDe(email: string, escritorio?: string): Promise<{ sb: SupabaseClient; session: Session }> {
   const sb = createClient(ENV.supabaseUrl, ENV.anonKey, {

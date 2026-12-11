@@ -1,12 +1,13 @@
 // A aba Integrações de Configurações: a lista das integrações do escritório,
 // em grupos, para o catálogo. Integração nova entra AQUI (uma linha) e ganha o
 // card de configuração em `conteudo`.
-import { FileSignature, Mail, MessageCircle, Plug, Scale, Sparkles, Table2 } from "lucide-react";
+import { FileSignature, Mail, MessageCircle, Plug, Scale, Sparkles, Table2, UserRound } from "lucide-react";
 import { ConexaoClaudeCard } from "@/components/ia/conexao-claude-card";
 import { IntegracaoIaCard } from "@/components/ia/integracao-ia-card";
 import { CatalogoIntegracoes, type GrupoIntegracoes } from "@/components/integracoes/catalogo-integracoes";
 import { IntegracaoGmailCard } from "@/components/integracoes/integracao-gmail-card";
 import { IntegracaoLegalmailCard } from "@/components/integracoes/integracao-legalmail-card";
+import { IntegracaoPortalClienteCard } from "@/components/integracoes/integracao-portal-cliente-card";
 import { IntegracaoTiCard } from "@/components/integracoes/integracao-ti-card";
 import { IntegracaoWhatsappCard } from "@/components/integracoes/integracao-whatsapp-card";
 import { IntegracaoZapsignCard } from "@/components/integracoes/integracao-zapsign-card";
@@ -79,6 +80,18 @@ const GRUPOS: ReadonlyArray<GrupoIntegracoes> = [
         id: "zapsign", tipo: "zapsign", nome: "ZapSign", icone: FileSignature,
         resumo: "Envia o documento do caso para assinatura e traz o PDF assinado de volta, com as tarefas de acompanhamento.",
         conteudo: <IntegracaoZapsignCard />,
+      },
+    ],
+  },
+  {
+    id: "portal_cliente",
+    titulo: "Portal do cliente",
+    descricao: "Um acesso para o cliente final acompanhar o próprio caso.",
+    itens: [
+      {
+        id: "portal_cliente", tipo: "portal_cliente", nome: "Portal do cliente", icone: UserRound,
+        resumo: "Dá ao cliente um acesso só de leitura ao próprio caso: perícias, andamentos compartilhados e documentos.",
+        conteudo: <IntegracaoPortalClienteCard />,
       },
     ],
   },

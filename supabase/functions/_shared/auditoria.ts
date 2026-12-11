@@ -36,9 +36,11 @@ import type { ChamadorPessoa } from "./auth.ts";
  */
 export type AcaoAuditada =
   | "equipe.convidado"
+  | "membro.2fa_redefinido"
   | "parceiro.convidado"
   | "parceiro.email_alterado"
   | "parceiro.excluido"
+  | "cliente.email_login_alterado"
   | "integracao.salvar"
   | "integracao.testar"
   | "integracao.token"

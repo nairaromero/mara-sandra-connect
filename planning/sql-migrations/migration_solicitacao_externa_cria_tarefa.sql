@@ -1,3 +1,7 @@
+-- NOTA: o corpo de _solicitacao_externa_cria_tarefa (e o gatilho) foi SUBSTITUÍDO
+-- por migration_tarefa_parceiro_nao_no_pedido_cliente — pedido AO CLIENTE
+-- (visivel_cliente) deixou de abrir esta tarefa de parceiro. Partir daquela.
+--
 -- #323: pedido EXTERNO de documento ao parceiro passa a abrir a tarefa de
 -- cobrança "Aguardando documentos do parceiro", igual ao pedido interno já faz.
 -- Decisões (Naira, 08/12): responsável = quem pediu (fallback: responsável do
