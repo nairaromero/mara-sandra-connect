@@ -1,9 +1,9 @@
-# Política de Privacidade — Legal Connect
+# Política de Privacidade — Ampavia
 
 **Versão {{VERSAO}}**
 
 ## 1. Controlador
-Os dados tratados na plataforma **Legal Connect** têm como **controlador** o escritório
+Os dados tratados na plataforma **Ampavia** têm como **controlador** o escritório
 **{{ESCRITORIO_NOME}}** (CNPJ **{{ESCRITORIO_CNPJ}}**, **{{ESCRITORIO_ENDERECO}}**), que
 utiliza a plataforma na gestão dos casos. Quando o
 atendimento se dá por **advogado/escritório parceiro**, este e o Escritório podem atuar como

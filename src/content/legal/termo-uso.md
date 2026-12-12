@@ -1,8 +1,8 @@
-# Termo de Uso — Plataforma Legal Connect
+# Termo de Uso — Plataforma Ampavia
 
 **Versão {{VERSAO}}**
 
-Este Termo regula o uso da plataforma **Legal Connect** (“Plataforma”), disponibilizada por
+Este Termo regula o uso da plataforma **Ampavia** (“Plataforma”), disponibilizada por
 **{{ESCRITORIO_NOME}}** (“Escritório”) para a gestão dos casos em parceria, pelo parceiro
 identificado no aceite eletrônico ao final (“Parceiro / Usuário”).
 
