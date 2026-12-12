@@ -19,6 +19,7 @@ import { MovimentacoesParceiroBell } from "@/components/movimentacoes-parceiro-b
 import { IaLauncher } from "@/components/ia/ia-launcher";
 import { SessionTimeoutGuard } from "@/components/session-timeout-guard";
 import { Portao2fa } from "@/components/mfa/portao-2fa";
+import { TemaEscritorio } from "@/components/tema/tema-escritorio";
 import { SeletorEscritorio } from "@/components/seletor-escritorio";
 import { AvisoSuportePendente } from "@/components/aviso-suporte-pendente";
 import { supabase } from "@/lib/supabase";
@@ -182,7 +183,7 @@ function ConteudoAutenticado(props: {
   }, [emSuporte, rota]);
 
   return (
-    <>
+    <TemaEscritorio>
       {/* Faixa do modo "Ver como parceiro" — deixa explícito que é leitura e
           que não é a conta do parceiro. */}
       {verComo && (
@@ -277,6 +278,6 @@ function ConteudoAutenticado(props: {
         </div>
         {usuario?.tipo === "interno" && pode("ia:usar") && !verComo && !emSuporte && <IaLauncher />}
       </div>
-    </>
+    </TemaEscritorio>
   );
 }

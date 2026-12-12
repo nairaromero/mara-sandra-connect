@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
 import { iniciaisDe } from "@/lib/marca-escritorio";
+import { TEMAS } from "@/lib/tema/temas";
 
 const TIPOS = ["image/png", "image/jpeg", "image/svg+xml", "image/webp"];
 const MAX_BYTES = 1024 * 1024;
@@ -24,6 +25,7 @@ export function EscritorioMarcaCard() {
   const { escritorio, pode, recarregarVinculos } = useAuth();
   const [nome, setNome] = useState("");
   const [cor, setCor] = useState("");
+  const [tema, setTema] = useState("padrao");
   const [salvando, setSalvando] = useState(false);
   const [enviandoLogo, setEnviandoLogo] = useState(false);
   const arquivoRef = useRef<HTMLInputElement>(null);
@@ -31,7 +33,8 @@ export function EscritorioMarcaCard() {
   useEffect(() => {
     setNome(escritorio?.marca?.nome_exibicao ?? "");
     setCor(escritorio?.marca?.cor ?? "");
-  }, [escritorio?.escritorio_id, escritorio?.marca?.nome_exibicao, escritorio?.marca?.cor]);
+    setTema(escritorio?.marca?.tema ?? "padrao");
+  }, [escritorio?.escritorio_id, escritorio?.marca?.nome_exibicao, escritorio?.marca?.cor, escritorio?.marca?.tema]);
 
   if (!escritorio || !pode("escritorio:configurar")) return null;
   const logo = escritorio.marca?.logo_url || null;
@@ -46,6 +49,18 @@ export function EscritorioMarcaCard() {
     setSalvando(false);
     if (error) return toast.error(error.message);
     toast.success("Marca do escritório salva.");
+    await recarregarVinculos();
+  }
+
+  async function escolherTema(id: string) {
+    const anterior = tema;
+    setTema(id);
+    const { error } = await supabase.rpc("escritorio_definir_tema", { p_tema: id });
+    if (error) {
+      setTema(anterior);
+      return toast.error(error.message);
+    }
+    toast.success("Tema do escritório atualizado.");
     await recarregarVinculos();
   }
 
@@ -130,6 +145,33 @@ export function EscritorioMarcaCard() {
             {salvando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
             Salvar
           </Button>
+        </div>
+
+        <div className="space-y-2 border-t pt-4">
+          <Label>Tema do escritório</Label>
+          <p className="text-xs text-muted-foreground">
+            Aproxima as cores do sistema da identidade do escritório. Vale no app logado; o login e o rodapé seguem a marca Ampavia. A cor de destaque acima ajusta o realce dentro do tema.
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {TEMAS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => void escolherTema(t.id)}
+                aria-pressed={tema === t.id}
+                className={
+                  "flex items-center gap-2 rounded-md border p-2 text-left text-sm transition-colors hover:bg-muted/50 " +
+                  (tema === t.id ? "border-primary ring-1 ring-primary" : "border-border")
+                }
+              >
+                <span className="flex -space-x-1 shrink-0">
+                  <span className="h-5 w-5 rounded-full border border-white" style={{ background: t.swatch.primary }} />
+                  <span className="h-5 w-5 rounded-full border border-white" style={{ background: t.swatch.accent }} />
+                </span>
+                <span className="min-w-0 truncate">{t.nome}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="space-y-2 border-t pt-4">

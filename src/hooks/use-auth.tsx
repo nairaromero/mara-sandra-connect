@@ -31,6 +31,8 @@ export interface MarcaEscritorioJson {
   nome_exibicao?: string;
   logo_url?: string;
   cor?: string;
+  /** Preset de tema do escritório (src/lib/tema/temas.ts). Vazio = padrão. */
+  tema?: string;
 }
 
 interface AuthContextValue {
