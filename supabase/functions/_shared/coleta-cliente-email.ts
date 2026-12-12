@@ -56,10 +56,28 @@ export function montarPedidoAoCliente(opts: {
   marcaNome: string;
   link: string;              // link do portal
   cobranca?: boolean;
+  senha?: boolean;           // pedido de TROCA DA SENHA do Meu INSS (não é documento)
 }): EmailMontado {
   const nome = (opts.clienteNome ?? "").trim() || "você";
   const prazoLinha = opts.prazo ? ` O prazo para enviar é ${esc(opts.prazo)}.` : "";
   const prazoTexto = opts.prazo ? ` O prazo para enviar é ${opts.prazo}.` : "";
+
+  // Pedido de troca da senha do Meu INSS: o cliente entra no portal e informa a
+  // nova senha (write-only). Nunca pedimos a senha por e-mail/mensagem.
+  if (opts.senha) {
+    const pz = opts.prazo ? ` O prazo é ${esc(opts.prazo)}.` : "";
+    const pzT = opts.prazo ? ` O prazo é ${opts.prazo}.` : "";
+    const fraseHtml = `O escritório precisa que você <strong>troque a senha do seu Meu INSS</strong> e informe a nova senha com segurança.${pz} É só entrar no portal, pelo botão abaixo — nunca envie a senha por e-mail ou mensagem.`;
+    const fraseTexto = `O escritório precisa que você troque a senha do seu Meu INSS e informe a nova senha com segurança.${pzT} Entre no portal (link abaixo) — nunca envie a senha por e-mail ou mensagem.`;
+    const corpo = `
+    <p style="margin:0 0 12px 0;font-size:15px;">Olá, <strong>${esc(nome)}</strong>.</p>
+    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.5;">${fraseHtml}</p>`;
+    return {
+      assunto: `Troca da senha do Meu INSS — ${opts.marcaNome}`,
+      html: layout({ marcaNome: opts.marcaNome, titulo: "Troca de senha solicitada", corpoHtml: corpo, botaoTexto: "Informar no portal", link: opts.link }),
+      texto: [`Olá, ${nome}.`, "", fraseTexto, "Entre no portal:", opts.link, "", "--", opts.marcaNome].join("\n"),
+    };
+  }
   const fraseHtml = opts.cobranca
     ? `Passando para lembrar: ainda precisamos de um documento seu — <strong>${esc(opts.documentos)}</strong>.${prazoLinha} Você pode enviar pelo portal, pelo botão abaixo.`
     : `O escritório precisa de um documento seu: <strong>${esc(opts.documentos)}</strong>.${prazoLinha} Você pode enviar pelo portal, pelo botão abaixo.`;

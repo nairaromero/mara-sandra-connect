@@ -12,7 +12,7 @@ export interface MarcaEscritorio {
 }
 
 const APP_URL = (Deno.env.get("APP_URL") || "https://marasandraconnect.com").replace(/\/+$/, "");
-export const MARCA_PRODUTO: MarcaEscritorio = { nome: "Legal Connect", logoUrl: `${APP_URL}/marca/legal-connect-email.png`, cor: null };
+export const MARCA_PRODUTO: MarcaEscritorio = { nome: "Ampavia", logoUrl: `${APP_URL}/marca/legal-connect-email.png`, cor: null };
 
 export async function marcaDoEscritorio(admin: SupabaseClient, escritorioId: string | null | undefined): Promise<MarcaEscritorio> {
   if (!escritorioId) return MARCA_PRODUTO;

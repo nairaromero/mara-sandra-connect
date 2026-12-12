@@ -5,7 +5,7 @@
 // escritorio_config.dados_legais, editados em Configurações → Escritório — #496;
 // antes eram constantes com os dados de um escritório só) e os do parceiro
 // (preenchidos no aceite), e expõe utilitários de render + hash para o registro
-// imutável do aceite. A plataforma é a Legal Connect.
+// imutável do aceite. A plataforma é a Ampavia.
 
 import dpaRaw from "@/content/legal/dpa.md?raw";
 import termoRaw from "@/content/legal/termo-uso.md?raw";

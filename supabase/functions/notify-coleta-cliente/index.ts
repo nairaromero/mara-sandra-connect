@@ -93,6 +93,7 @@ serve(async (req) => {
       marcaNome: marca.nome,
       link: `${APP_BASE_URL}/portal`,
       cobranca,
+      senha: s.tipo === "senha_meu_inss",
     });
     const res = await enviarEmail({ de: remetente(marca), para: email, assunto, html, texto });
     return jsonResponse({ enviado: res.ok, to: email, detalhe: res.ok ? undefined : `${res.status}: ${res.detalhe}` });

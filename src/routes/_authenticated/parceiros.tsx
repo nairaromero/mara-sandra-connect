@@ -177,7 +177,7 @@ h1{font-size:20px;border-bottom:3px solid #b8862e;padding-bottom:8px}
 table{border-collapse:collapse;width:100%;margin:10px 0}td{border:1px solid #ddd;padding:6px 8px;font-size:13px;vertical-align:top}
 .muted{color:#777;font-size:12px}</style></head><body>
 <h1>Comprovante de Aceite Eletrônico</h1>
-<p class="muted">${esc(escritorioNome)} · Plataforma Legal Connect</p>
+<p class="muted">${esc(escritorioNome)} · Plataforma Ampavia</p>
 <table>
 <tr><td><b>Parceiro</b></td><td>${esc(parceiroNome)}</td></tr>
 <tr><td><b>Assinatura (nome digitado)</b></td><td>${esc(a.nome_assinatura)}</td></tr>

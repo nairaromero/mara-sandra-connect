@@ -1,6 +1,6 @@
 // Marca do ESCRITORIO ativo (escritorio_config.marca, via useAuth): logo, ou o
 // nome em texto quando nao ha logo; versao compacta = iniciais na cor do
-// escritorio. A marca do PRODUTO (Legal Connect) e outro componente.
+// escritorio. A marca do PRODUTO (Ampavia) e outro componente.
 
 import { useAuth } from "@/hooks/use-auth";
 import { iniciaisDe, nomeDoEscritorio } from "@/lib/marca-escritorio";

@@ -1,5 +1,5 @@
-// Marca do PRODUTO (Legal Connect), nao do escritorio: telas antes do login,
-// favicon, QG e o "por Legal Connect" da sidebar. Dentro do escritorio o topo
+// Marca do PRODUTO (Ampavia), nao do escritorio: telas antes do login,
+// favicon, QG e o "por Ampavia" da sidebar. Dentro do escritorio o topo
 // continua com a marca dele. Arquivos em public/marca (SVG vetorial; os PNG
 // sao para manifest, apple-touch e e-mail).
 
@@ -14,5 +14,5 @@ const ARQUIVO = {
 
 export function MarcaLegalConnect(props: { variante?: keyof typeof ARQUIVO; className?: string }) {
   const { variante = "horizontal", className } = props;
-  return <img src={ARQUIVO[variante]} alt="Legal Connect" className={className} draggable={false} />;
+  return <img src={ARQUIVO[variante]} alt="Ampavia" className={className} draggable={false} />;
 }

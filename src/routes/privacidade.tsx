@@ -12,7 +12,7 @@ export const Route = createFileRoute("/privacidade")({
       {
         name: "description",
         content:
-          "Política de Privacidade da plataforma Legal Connect, conforme a LGPD.",
+          "Política de Privacidade da plataforma Ampavia, conforme a LGPD.",
       },
     ],
   }),

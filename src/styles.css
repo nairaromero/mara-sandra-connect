@@ -56,82 +56,79 @@
 
 :root {
   --radius: 0.5rem;
-  /* Paleta MSV: branco quase puro + preto-quente + dourado accent.
-     Background bem clarinho com tom warm sutilissimo, cards puro branco
-     pra terem destaque visual real sobre o fundo. */
-  --background: oklch(0.985 0.006 80);
-  --foreground: oklch(0.20 0.015 60);
+  /* Paleta AMPAVIA (Manual da marca v1.0): verde-petroleo + dourado sobre
+     fundo claro. #123B40 petroleo · #C7AA72 dourado · #507176 verde-acinzentado
+     · #F5F7F7 fundo · #183034 texto. Cards em branco puro pra destacar sobre o
+     fundo levemente esverdeado. */
+  --background: #F5F7F7;
+  --foreground: #183034;
 
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.20 0.015 60);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.20 0.015 60);
+  --card: #FFFFFF;
+  --card-foreground: #183034;
+  --popover: #FFFFFF;
+  --popover-foreground: #183034;
 
-  /* Primary: preto-quente (#2a251b ~) - botoes principais, badges default.
-     Casa com a tipografia preta do logo "MARA SANDRA VIAN". */
-  --primary: oklch(0.22 0.015 60);
-  --primary-foreground: oklch(0.985 0.005 80);
+  /* Primary: verde-petroleo da marca - botoes principais, badges default. */
+  --primary: #123B40;
+  --primary-foreground: #FFFFFF;
 
-  --secondary: oklch(0.93 0.015 80);
-  --secondary-foreground: oklch(0.22 0.015 60);
-  --muted: oklch(0.93 0.015 80);
-  --muted-foreground: oklch(0.50 0.015 60);
-  --accent: oklch(0.91 0.018 80);
-  --accent-foreground: oklch(0.22 0.015 60);
+  --secondary: #E6EDED;
+  --secondary-foreground: #123B40;
+  --muted: #E6EDED;
+  --muted-foreground: #507176;
+  --accent: #DCE7E6;
+  --accent-foreground: #123B40;
 
   --destructive: oklch(0.58 0.22 27);
   --destructive-foreground: oklch(0.985 0 0);
   --success: oklch(0.62 0.16 150);
   --success-foreground: oklch(0.99 0 0);
-  /* Warning agora alinhado com a paleta dourada do logo (#b8862e) */
+  /* Warning no mesmo tom do dourado da marca (#C7AA72) */
   --warning: oklch(0.62 0.13 80);
   --warning-foreground: oklch(0.99 0 0);
   --info: oklch(0.55 0.13 240);
   --info-foreground: oklch(0.99 0 0);
 
-  /* Dourado da identidade visual MSV.
-     gold:        #b8862e (dark gold)        - texto/foco/badge
-     gold-soft:   #f4e9c8 (cream)            - background sutil
-   */
-  --gold: oklch(0.62 0.13 80);
-  --gold-foreground: oklch(0.99 0 0);
-  --gold-soft: oklch(0.93 0.05 85);
+  /* Dourado de destaque AMPAVIA.
+     gold:      #C7AA72 - texto/foco/badge (nunca texto pequeno sobre branco)
+     gold-soft: #F1E8D3 - background sutil */
+  --gold: #C7AA72;
+  --gold-foreground: #123B40;
+  --gold-soft: #F1E8D3;
 
-  --border: oklch(0.88 0.02 80);
-  --input: oklch(0.88 0.02 80);
+  --border: #D9E2E1;
+  --input: #D9E2E1;
   /* Ring (foco) em dourado pra dar toque premium nos inputs/botoes */
-  --ring: oklch(0.62 0.13 80);
+  --ring: #C7AA72;
 
-  /* Sidebar com marfim sutil pra separar visualmente do conteudo (que
-     agora esta em fundo quase-branco). Diferenca pequena mas suficiente. */
-  --sidebar: oklch(0.96 0.014 80);
-  --sidebar-foreground: oklch(0.22 0.015 60);
-  --sidebar-primary: oklch(0.22 0.015 60);
-  --sidebar-primary-foreground: oklch(0.985 0.005 80);
-  --sidebar-accent: oklch(0.92 0.018 80);
-  --sidebar-accent-foreground: oklch(0.22 0.015 60);
-  --sidebar-border: oklch(0.88 0.02 80);
-  /* Sidebar ring tambem dourado pra consistencia */
-  --sidebar-ring: oklch(0.62 0.13 80);
+  --sidebar: #ECF2F1;
+  --sidebar-foreground: #183034;
+  --sidebar-primary: #123B40;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #DCE7E6;
+  --sidebar-accent-foreground: #123B40;
+  --sidebar-border: #D9E2E1;
+  --sidebar-ring: #C7AA72;
 }
 
 .dark {
-  --background: oklch(0.17 0.02 250);
-  --foreground: oklch(0.96 0.005 250);
-  --card: oklch(0.21 0.025 250);
-  --card-foreground: oklch(0.96 0.005 250);
-  --popover: oklch(0.21 0.025 250);
-  --popover-foreground: oklch(0.96 0.005 250);
+  /* AMPAVIA escuro: superficies em verde-petroleo profundo, texto claro. */
+  --background: #0E2B2F;
+  --foreground: #EAF1F0;
+  --card: #143A3E;
+  --card-foreground: #EAF1F0;
+  --popover: #143A3E;
+  --popover-foreground: #EAF1F0;
 
-  --primary: oklch(0.72 0.09 245);
-  --primary-foreground: oklch(0.18 0.03 250);
+  --primary: #4FA7AD;
+  --primary-foreground: #06201F;
 
-  --secondary: oklch(0.27 0.025 250);
-  --secondary-foreground: oklch(0.96 0.005 250);
-  --muted: oklch(0.26 0.02 250);
-  --muted-foreground: oklch(0.72 0.02 250);
-  --accent: oklch(0.30 0.03 250);
-  --accent-foreground: oklch(0.96 0.005 250);
+  --secondary: #1E464A;
+  --secondary-foreground: #EAF1F0;
+  --muted: #1C4145;
+  --muted-foreground: #9DB6B7;
+  --accent: #245055;
+  --accent-foreground: #EAF1F0;
 
   --destructive: oklch(0.65 0.20 25);
   --destructive-foreground: oklch(0.99 0 0);
@@ -142,22 +139,22 @@
   --info: oklch(0.68 0.13 240);
   --info-foreground: oklch(0.15 0.03 240);
 
-  --gold: oklch(0.75 0.13 80);
-  --gold-foreground: oklch(0.18 0.04 80);
-  --gold-soft: oklch(0.30 0.07 80);
+  --gold: #D4B987;
+  --gold-foreground: #06201F;
+  --gold-soft: #2E4A44;
 
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.75 0.13 80);
+  --ring: #C7AA72;
 
-  --sidebar: oklch(0.20 0.025 250);
-  --sidebar-foreground: oklch(0.92 0.005 250);
-  --sidebar-primary: oklch(0.72 0.09 245);
-  --sidebar-primary-foreground: oklch(0.18 0.03 250);
-  --sidebar-accent: oklch(0.27 0.03 250);
-  --sidebar-accent-foreground: oklch(0.96 0.005 250);
+  --sidebar: #0C2528;
+  --sidebar-foreground: #E6EFEE;
+  --sidebar-primary: #4FA7AD;
+  --sidebar-primary-foreground: #06201F;
+  --sidebar-accent: #214A4E;
+  --sidebar-accent-foreground: #EAF1F0;
   --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.75 0.13 80);
+  --sidebar-ring: #C7AA72;
 }
 
 @layer base {

@@ -131,6 +131,8 @@ export const RPC: Record<string, Exigencia> = {
   // na tarefa de acompanhamento: pedir um novo documento ao cliente
   requerer_novo_documento_cliente: { permissao: "casos:editar" },
   cobrar_documento_cliente: { permissao: "casos:editar" },
+  // a equipe pede a troca da senha do Meu INSS DIRETO ao cliente (contato ligado)
+  pedir_troca_senha_cliente: { permissao: "casos:editar" },
   set_senha_meu_inss: { permissao: "senha_inss:ler" },
   // as outras duas RPCs da senha do Meu INSS (migration_senha_inss_parceiro_aceite,
   // 23/11) não tinham entrado no espelho — a régua rbac-exigencias acusava.

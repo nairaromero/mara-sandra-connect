@@ -44,6 +44,9 @@ alter policy casos_select on public.casos
   );
 
 -- Lembrete por e-mail também respeita o liga/desliga.
+-- NOTA: SUBSTITUÍDA por migration_lembrete_cliente_por_contato.sql (12/12) — a
+-- versão vigente é chaveada por cliente_id e envia para login OU contato. Não
+-- reexecutar esta isolada (voltaria a exigir login e keying por cliente_usuario_id).
 create or replace function public.lembretes_cliente_pendentes()
 returns table(evento_id uuid, escritorio_id uuid, cliente_usuario_id uuid, email text, nome_cliente text, tipo text, quando text, local text, natureza text, tipo_beneficio text)
 language sql

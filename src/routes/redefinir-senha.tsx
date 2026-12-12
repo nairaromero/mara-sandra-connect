@@ -20,7 +20,7 @@ import { ClientOnly } from "@/components/client-only";
 
 export const Route = createFileRoute("/redefinir-senha")({
   head: () => ({
-    meta: [{ title: "Redefinir senha — Legal Connect" }],
+    meta: [{ title: "Redefinir senha — Ampavia" }],
   }),
   component: RedefinirSenhaPage,
 });
