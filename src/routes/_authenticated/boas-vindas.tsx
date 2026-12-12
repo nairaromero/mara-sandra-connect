@@ -79,11 +79,29 @@ const RECURSOS: RecursoCard[] = [
 function BoasVindasPage() {
   const { usuario, escritorio } = useAuth();
   const ehParceiro = usuario?.tipo === "parceiro";
+  // Nota de rebranding só no RE-aceite: a pessoa já passou pelo onboarding antes,
+  // com uma versão anterior dos termos. Parceiro novo (primeiro acesso, sem
+  // onboarded_em ou sem termos_versao) não vê — "mudou de nome" não faz sentido
+  // pra quem nunca usou.
+  const reaceiteRebranding =
+    !!usuario?.onboarded_em &&
+    !!usuario?.termos_versao &&
+    usuario.termos_versao !== TERMOS_VERSAO;
   const primeiroNome =
     usuario?.nome?.split(" ")[0] ?? usuario?.email?.split("@")[0] ?? "";
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 pb-8">
+      {reaceiteRebranding && (
+        <div className="flex items-start gap-3 rounded-lg border border-[var(--gold)]/30 bg-[var(--gold-soft)]/30 px-4 py-3">
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gold)]" />
+          <p className="text-sm leading-snug text-foreground">
+            A plataforma mudou de nome: <strong>Legal Connect agora é Ampavia</strong>.
+            Por isso pedimos que você revise e confirme os termos atualizados — o
+            serviço e o seu acesso continuam os mesmos, só o nome mudou.
+          </p>
+        </div>
+      )}
       <div className="space-y-2 text-center sm:text-left">
         <p className="text-sm text-[var(--gold)] font-medium tracking-wide uppercase">
           Boas-vindas

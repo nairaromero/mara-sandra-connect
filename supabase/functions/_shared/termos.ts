@@ -16,7 +16,11 @@
 // mágico"), verificação em duas etapas, o escritório UTILIZA a plataforma (não
 // a desenvolve/opera) e o n8n sai da lista de prestadores (nenhuma rotina passa
 // por ele desde 23/09).
-export const TERMOS_VERSAO = "1.2-2026-10-28";
+// 1.3 (12/12/2026): a plataforma passa a se chamar Ampavia (rebrand #604);
+// so muda o NOME da plataforma nos tres documentos — o escritorio segue sendo o
+// controlador/operador. Forca reaceite de todos os parceiros: ate reassinarem,
+// recebem so o aviso sem dado de cliente (parceiroSemAceite).
+export const TERMOS_VERSAO = "1.3-2026-12-12";
 
 /** O mínimo de `usuarios` que decide o aceite. */
 export interface SituacaoDoAceite {

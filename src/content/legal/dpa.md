@@ -5,7 +5,7 @@
 ## Partes
 
 **ESCRITÓRIO (Controlador):** **{{ESCRITORIO_NOME}}**, CNPJ **{{ESCRITORIO_CNPJ}}**, com sede
-em **{{ESCRITORIO_ENDERECO}}**, que utiliza a plataforma **Legal Connect** (“Plataforma”) para
+em **{{ESCRITORIO_ENDERECO}}**, que utiliza a plataforma **Ampavia** (“Plataforma”) para
 a gestão dos casos em parceria.
 
 **PARCEIRO:** **{{PARCEIRO_NOME}}**, inscrito(a) sob **{{PARCEIRO_DOC}}**, **{{PARCEIRO_OAB}}**,
