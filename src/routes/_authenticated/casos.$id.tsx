@@ -1375,13 +1375,13 @@ function CasoHeader(props: CasoHeaderProps) {
 // (o banco fecha tudo por caso_do_cliente). Caso COM parceiro: a equipe NÃO liga
 // direto — PEDE autorização ao parceiro (pedir_autorizacao_contato); ele responde
 // na tela do caso dele. Cliente nosso (sem parceiro) liga direto. Os lembretes por
-// e-mail são sub-opção, só com o contato ligado e o cliente com acesso ao portal.
+// e-mail são sub-opção, com o contato ligado e havendo e-mail (login OU contato).
 function ContatoClienteControle(props: { caso: Caso; clienteId: string; onChange: () => void }) {
   const contato = props.caso.contato_cliente;
   const temParceiro = !!props.caso.parceiro_id;
   const pendente = !!props.caso.contato_pedido_em && !contato;
   const [salvando, setSalvando] = useState(false);
-  const [lembrete, setLembrete] = useState<{ tem_acesso: boolean; recebe: boolean } | null>(null);
+  const [lembrete, setLembrete] = useState<{ tem_email: boolean; recebe: boolean } | null>(null);
   const [salvandoLembrete, setSalvandoLembrete] = useState(false);
 
   useEffect(() => {
@@ -1389,7 +1389,7 @@ function ContatoClienteControle(props: { caso: Caso; clienteId: string; onChange
     void supabase.rpc("get_lembrete_cliente_escritorio", { p_cliente_id: props.clienteId }).then(({ data, error }) => {
       if (!vivo || error) return;
       const row = Array.isArray(data) ? data[0] : data;
-      setLembrete(row ? { tem_acesso: row.tem_acesso === true, recebe: row.recebe === true } : null);
+      setLembrete(row ? { tem_email: row.tem_email === true, recebe: row.recebe === true } : null);
     });
     return () => {
       vivo = false;
@@ -1476,7 +1476,7 @@ function ContatoClienteControle(props: { caso: Caso; clienteId: string; onChange
         </div>
       )}
 
-      {contato && lembrete?.tem_acesso && (
+      {contato && lembrete?.tem_email && (
         <div className="ml-4 flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2">
           <div className="min-w-0">
             <div className="text-sm font-medium">Lembretes por e-mail</div>
