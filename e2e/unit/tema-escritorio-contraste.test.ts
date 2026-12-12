@@ -1,24 +1,32 @@
-// Régua: cada preset de tema do escritório tem contraste WCAG AA nos toques de
-// marca (primary, gold, sidebar-primary), nas duas variantes. E a cor de
-// destaque livre sempre ganha um texto legível. Pura — sem banco, rede ou .env.
+// Régua: cada preset de tema do escritório tem contraste WCAG AA em TODOS os
+// pares texto/fundo da interface temada (não só os toques de marca), nas duas
+// variantes. E a cor de destaque livre sempre ganha um texto legível.
+// Pura — sem banco, rede ou .env.
 
 import { describe, it, expect } from "bun:test";
-import { TEMAS, contraste, corDoTextoSobre } from "../../src/lib/tema/temas";
+import { TEMAS, tokensDoTema, contraste, corDoTextoSobre } from "../../src/lib/tema/temas";
 
 const PARES: Array<[string, string]> = [
-  ["--primary", "--primary-foreground"],
-  ["--gold", "--gold-foreground"],
-  ["--sidebar-primary", "--sidebar-primary-foreground"],
+  ["--primary-foreground", "--primary"],
+  ["--gold-foreground", "--gold"],
+  ["--warning-foreground", "--warning"],
+  ["--foreground", "--background"],
+  ["--muted-foreground", "--background"],
+  ["--muted-foreground", "--muted"],
+  ["--secondary-foreground", "--secondary"],
+  ["--accent-foreground", "--accent"],
+  ["--sidebar-primary-foreground", "--sidebar-primary"],
+  ["--sidebar-accent-foreground", "--sidebar-accent"],
 ];
 
-describe("tema do escritório — contraste AA dos presets", () => {
+describe("tema do escritório — contraste AA (toda a interface)", () => {
   for (const t of TEMAS) {
-    if (!t.light) continue; // "padrao" herda a paleta do produto
     for (const modo of ["light", "dark"] as const) {
-      const tk = t[modo]!;
-      for (const [bg, fg] of PARES) {
-        it(`${t.id} (${modo}): ${bg} vs ${fg} >= 4.5`, () => {
-          expect(contraste(tk[bg], tk[fg])).toBeGreaterThanOrEqual(4.5);
+      const tk = tokensDoTema(t.id, modo);
+      if (!tk) continue; // "padrao" herda a paleta do produto
+      for (const [fg, bg] of PARES) {
+        it(`${t.id} (${modo}): ${fg} vs ${bg} >= 4.5`, () => {
+          expect(contraste(tk[fg], tk[bg])).toBeGreaterThanOrEqual(4.5);
         });
       }
     }
