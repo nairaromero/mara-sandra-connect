@@ -23,7 +23,7 @@ import { Webhook } from "https://esm.sh/standardwebhooks@1.0.0";
 import { emailConfigurado, enviarEmail } from "../_shared/email.ts";
 
 const HOOK_SECRET = Deno.env.get("SEND_EMAIL_HOOK_SECRET") || "";
-const FROM_EMAIL = "Legal Connect <noreply@marasandraconnect.com>";
+const FROM_EMAIL = "Ampavia <noreply@marasandraconnect.com>";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
 
 type EmailData = {
@@ -72,7 +72,7 @@ function buildEmail(emailData: EmailData, meta: Record<string, unknown> = {}): {
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px">` +
     // logo
     `<tr><td align="center" style="padding-bottom:28px">` +
-    `<img src="${LOGO_URL}" width="200" alt="Legal Connect" style="display:block;border:0;max-width:200px;height:auto"></td></tr>` +
+    `<img src="${LOGO_URL}" width="200" alt="Ampavia" style="display:block;border:0;max-width:200px;height:auto"></td></tr>` +
     // card
     `<tr><td style="background:#FFFFFF;border:1px solid #DED6C9;border-top:3px solid #AF7C00;border-radius:12px;padding:36px 40px" align="center">` +
     `<h2 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:normal;color:#1B150F">${title}</h2>` +
@@ -81,25 +81,25 @@ function buildEmail(emailData: EmailData, meta: Record<string, unknown> = {}): {
     // footer
     `<tr><td align="center" style="padding-top:24px">` +
     `<p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#6A615B">` +
-    `Legal Connect &middot; <a href="https://marasandraconnect.com" style="color:#AF7C00;text-decoration:none">marasandraconnect.com</a></p>` +
+    `Ampavia &middot; <a href="https://marasandraconnect.com" style="color:#AF7C00;text-decoration:none">marasandraconnect.com</a></p>` +
     `</td></tr>` +
     `</table></td></tr></table></body>`;
 
   switch (type) {
     case "invite":
       return {
-        subject: escritorio ? `Voce foi convidado(a) - ${escritorio}` : "Voce foi convidado(a) - Legal Connect",
+        subject: escritorio ? `Voce foi convidado(a) - ${escritorio}` : "Voce foi convidado(a) - Ampavia",
         html: wrap(
           "Voce foi convidado(a)",
           (escritorio
-            ? `<p>Voce recebeu um convite para acessar o sistema do escritorio <strong>${esc(escritorio)}</strong> no Legal Connect. `
-            : `<p>Voce recebeu um convite para acessar o Legal Connect. `) +
+            ? `<p>Voce recebeu um convite para acessar o sistema do escritorio <strong>${esc(escritorio)}</strong> no Ampavia. `
+            : `<p>Voce recebeu um convite para acessar o Ampavia. `) +
             `Clique abaixo para criar sua senha e entrar.</p>${btn("Aceitar convite")}`,
         ),
       };
     case "recovery":
       return {
-        subject: "Redefinir sua senha - Legal Connect",
+        subject: "Redefinir sua senha - Ampavia",
         html: wrap(
           "Redefinir senha",
           `<p>Recebemos um pedido para redefinir a sua senha. Clique abaixo para escolher uma nova.</p>` +
@@ -108,7 +108,7 @@ function buildEmail(emailData: EmailData, meta: Record<string, unknown> = {}): {
       };
     case "magiclink":
       return {
-        subject: "Seu link de acesso - Legal Connect",
+        subject: "Seu link de acesso - Ampavia",
         html: wrap(
           "Link de acesso",
           `<p>Use o botao abaixo para entrar na plataforma.</p>${btn("Entrar")}`,
@@ -116,7 +116,7 @@ function buildEmail(emailData: EmailData, meta: Record<string, unknown> = {}): {
       };
     case "signup":
       return {
-        subject: "Confirme seu e-mail - Legal Connect",
+        subject: "Confirme seu e-mail - Ampavia",
         html: wrap(
           "Confirme seu e-mail",
           `<p>Confirme seu endereco de e-mail para ativar sua conta.</p>${btn("Confirmar e-mail")}`,
@@ -124,7 +124,7 @@ function buildEmail(emailData: EmailData, meta: Record<string, unknown> = {}): {
       };
     case "email_change": {
       return {
-        subject: "Confirme a troca de e-mail - Legal Connect",
+        subject: "Confirme a troca de e-mail - Ampavia",
         html: wrap(
           "Troca de e-mail",
           `<p>Confirme a alteracao do seu endereco de e-mail.</p>${btn("Confirmar troca")}`,
@@ -133,7 +133,7 @@ function buildEmail(emailData: EmailData, meta: Record<string, unknown> = {}): {
     }
     case "reauthentication":
       return {
-        subject: "Seu codigo de confirmacao - Legal Connect",
+        subject: "Seu codigo de confirmacao - Ampavia",
         html: wrap(
           "Codigo de confirmacao",
           `<p>Seu codigo de confirmacao e:</p>` +
@@ -142,7 +142,7 @@ function buildEmail(emailData: EmailData, meta: Record<string, unknown> = {}): {
       };
     default:
       return {
-        subject: "Acesso - Legal Connect",
+        subject: "Acesso - Ampavia",
         html: wrap("Acesso", `<p>Use o botao abaixo para continuar.</p>${btn("Continuar")}`),
       };
   }

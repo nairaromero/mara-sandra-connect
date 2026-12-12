@@ -97,7 +97,7 @@ function renderEmail(opts: {
           <tr>
             <td style="padding:24px 24px 0 24px;">
               <h1 style="margin:0 0 4px 0;font-size:18px;font-weight:600;color:#111827;">${escapeHtml(opts.marca.nome)}</h1>
-              <p style="margin:0;font-size:13px;color:#6b7280;">Legal Connect</p>
+              <p style="margin:0;font-size:13px;color:#6b7280;">Ampavia</p>
             </td>
           </tr>
           <tr><td style="padding:0 24px;"><hr style="border:0;border-top:1px solid #e5e7eb;margin:16px 0;"/></td></tr>

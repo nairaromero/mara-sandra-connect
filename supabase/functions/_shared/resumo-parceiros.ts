@@ -281,7 +281,7 @@ export function montarEmailResumo(o: {
     `<p style="margin:28px 0 0"><a href="${app}" style="background:${cor};color:#fff;padding:10px 20px;border-radius:6px;` +
     `text-decoration:none;display:inline-block;font-size:14px">Abrir o sistema</a></p>` +
     `</div>` +
-    `<p style="color:#9ca3af;font-size:12px;text-align:center;margin:16px 0 0">${esc(o.marca.nome)} · Legal Connect<br>` +
+    `<p style="color:#9ca3af;font-size:12px;text-align:center;margin:16px 0 0">${esc(o.marca.nome)} · Ampavia<br>` +
     `Você recebe este resumo porque o escritório o ativou para você.</p>` +
     `</div></body></html>`;
 

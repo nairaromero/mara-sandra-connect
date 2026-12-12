@@ -287,7 +287,7 @@ serve(async (req) => {
     `color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block">` +
     `Abrir o sistema</a></p>` +
     `<hr style="border:none;border-top:1px solid #eee;margin:32px 0 16px">` +
-    `<p style="color:#999;font-size:12px">${marca.nome} &middot; Legal Connect &middot; marasandraconnect.com</p>` +
+    `<p style="color:#999;font-size:12px">${marca.nome} &middot; Ampavia &middot; marasandraconnect.com</p>` +
     `</div>`;
 
   if (dryRun) {
