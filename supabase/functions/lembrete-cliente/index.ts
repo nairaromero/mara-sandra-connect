@@ -26,7 +26,7 @@ function jsonResponse(body: unknown, status = 200) {
 interface Pendente {
   evento_id: string;
   escritorio_id: string;
-  cliente_usuario_id: string;
+  cliente_id: string;
   email: string;
   nome_cliente: string | null;
   tipo: "pericia" | "audiencia";
@@ -75,8 +75,8 @@ serve(async (req) => {
 
     // Dedup: uma linha por evento+cliente; 'falhou' permite retry e vira 'enviado' no sucesso.
     await admin.from("cliente_lembrete_envios").upsert(
-      { escritorio_id: r.escritorio_id, evento_id: r.evento_id, cliente_usuario_id: r.cliente_usuario_id, status, detalhe, criado_em: new Date().toISOString() },
-      { onConflict: "evento_id,cliente_usuario_id" },
+      { escritorio_id: r.escritorio_id, evento_id: r.evento_id, cliente_id: r.cliente_id, status, detalhe, criado_em: new Date().toISOString() },
+      { onConflict: "evento_id,cliente_id" },
     );
     if (res.ok) enviados++; else falhas++;
   }

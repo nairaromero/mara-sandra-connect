@@ -4,10 +4,11 @@
 // Somente leitura. Nada aqui decide acesso: isso é no banco.
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { CalendarClock, Download, FileText, Loader2, MapPin, UploadCloud } from "lucide-react";
+import { CalendarClock, Download, FileText, KeyRound, Loader2, MapPin, UploadCloud } from "lucide-react";
 import { clienteSemAceite } from "@shared/termos";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/supabase";
+import { definirSenhaClientePortal } from "@/lib/documentos/senha-meu-inss";
 import { lerLista } from "@/lib/leitura";
 import { chaveDiaBR, dataBR, dataHoraBR, hojeChaveBR } from "@/lib/fuso";
 import { Badge } from "@/components/ui/badge";
@@ -154,6 +155,48 @@ function EnviarDocumento(props: { casoId: string; solicitacaoId: string | null; 
       {enviando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
       {props.rotulo ?? "Enviar"}
     </label>
+  );
+}
+
+// O cliente troca a senha do Meu INSS a pedido do escritório: digita a nova senha
+// e ela vai criptografada pela RPC (cliente_definir_senha_meu_inss). Write-only —
+// nunca mostramos a senha, nem a pedimos por e-mail.
+function TrocarSenhaInss(props: { solicitacaoId: string; onFeito: () => void }) {
+  const [senha, setSenha] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  async function salvar() {
+    const s = senha.trim();
+    if (!s) {
+      toast.error("Digite a nova senha.");
+      return;
+    }
+    setSalvando(true);
+    try {
+      await definirSenhaClientePortal(props.solicitacaoId, s);
+      toast.success("Senha atualizada! O escritório foi avisado.");
+      setSenha("");
+      props.onFeito();
+    } catch (err) {
+      toast.error("Não consegui salvar", { description: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <input
+        type="password"
+        value={senha}
+        onChange={(e) => setSenha(e.target.value)}
+        placeholder="Nova senha do Meu INSS"
+        autoComplete="new-password"
+        className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm"
+      />
+      <Button size="sm" className="shrink-0" onClick={() => void salvar()} disabled={salvando || !senha.trim()}>
+        {salvando ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <KeyRound className="mr-1.5 h-3.5 w-3.5" />}
+        Salvar nova senha
+      </Button>
+    </div>
   );
 }
 
@@ -354,13 +397,14 @@ function PortalInicio() {
                 )}
               </section>
 
-              {/* Documentos pedidos — o escritório pediu, o cliente envia aqui */}
-              {solicitacoes.length > 0 && (
+              {/* Documentos pedidos — o escritório pediu, o cliente envia aqui.
+                  O pedido de troca de senha tem bloco próprio (abaixo), não entra aqui. */}
+              {solicitacoes.some((s) => s.tipo !== "senha_meu_inss") && (
                 <section className="space-y-2">
                   <h2 className="text-sm font-semibold">Documentos pedidos</h2>
                   <p className="text-xs text-muted-foreground">O escritório precisa destes documentos — envie por aqui.</p>
                   <ul className="space-y-2">
-                    {solicitacoes.map((s) => {
+                    {solicitacoes.filter((s) => s.tipo !== "senha_meu_inss").map((s) => {
                       const enviado = documentos.find((d) => d.solicitacao_id === s.id && !d.conferido_em);
                       return (
                         <li key={s.id} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm">
@@ -377,6 +421,25 @@ function PortalInicio() {
                       );
                     })}
                   </ul>
+                </section>
+              )}
+
+              {/* Troca da senha do Meu INSS — pedido próprio, write-only */}
+              {solicitacoes.some((s) => s.tipo === "senha_meu_inss") && (
+                <section className="space-y-2">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold">
+                    <KeyRound className="h-4 w-4 text-primary" /> Senha do Meu INSS
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    O escritório pediu que você troque a senha do Meu INSS. Digite a nova senha aqui — ela vai
+                    criptografada e o escritório nunca pede a senha por e-mail ou mensagem.
+                  </p>
+                  <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+                    <TrocarSenhaInss
+                      solicitacaoId={solicitacoes.find((s) => s.tipo === "senha_meu_inss")!.id}
+                      onFeito={() => void carregar()}
+                    />
+                  </div>
                 </section>
               )}
 

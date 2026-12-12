@@ -42,6 +42,8 @@ export interface PedidoSenhaAberto {
   data_solicitacao: string;
   prazo_at: string | null;
   descricao: string | null;
+  // true = pedido feito AO CLIENTE (ele troca pelo portal); false = ao parceiro.
+  visivel_cliente: boolean;
   solicitante: { id: string; nome: string | null } | null;
 }
 
@@ -54,7 +56,7 @@ export async function buscarPedidoSenhaAberto(clienteId: string): Promise<Pedido
   const { data, error } = await supabase
     .from("solicitacoes_documento")
     .select(
-      "id, caso_id, data_solicitacao, prazo_at, descricao, solicitante:usuarios!solicitacoes_documento_solicitado_por_fkey(id, nome), casos!inner(cliente_id)",
+      "id, caso_id, data_solicitacao, prazo_at, descricao, visivel_cliente, solicitante:usuarios!solicitacoes_documento_solicitado_por_fkey(id, nome), casos!inner(cliente_id)",
     )
     .eq("tipo", TIPO_PEDIDO_SENHA)
     .eq("status", "pendente")
@@ -102,4 +104,50 @@ export async function cumprirTrocaSenhaMeuInss(solicitacaoId: string, senha: str
   });
   if (error) throw error;
   window.dispatchEvent(new Event("msc:solicitacoes-mudou"));
+}
+
+/**
+ * Equipe pede a troca DIRETO AO CLIENTE (exige o contato ligado). O cliente
+ * troca a senha LOGADO no portal — nunca manda a senha por e-mail/mensagem.
+ * Cliente sem login é CONVIDADO ao portal; com login, recebe um e-mail avisando.
+ */
+export async function pedirTrocaSenhaCliente(input: {
+  casoId: string;
+  clienteId: string;
+  temLogin: boolean;
+  prazo: string;
+  motivo: string;
+}): Promise<{ id: string; jaExistia: boolean }> {
+  const prazoIso = input.prazo ? inputDateBRParaIso(input.prazo) : null;
+  const { data, error } = await supabase.rpc("pedir_troca_senha_cliente", {
+    p_caso_id: input.casoId,
+    p_prazo_at: prazoIso ? fimDoDiaBR(prazoIso).toISOString() : null,
+    p_motivo: input.motivo.trim() || null,
+  });
+  if (error) throw error;
+  const r = data as { id: string; ja_existia: boolean };
+  if (!r.ja_existia) {
+    window.dispatchEvent(new Event("msc:solicitacoes-mudou"));
+    if (input.temLogin) {
+      // Cliente já tem portal: avisa por e-mail (texto de senha, não de documento).
+      supabase.functions
+        .invoke("notify-coleta-cliente", { body: { solicitacao_id: r.id } })
+        .catch((err) => console.error("notify-coleta-cliente falhou", err));
+    } else {
+      // Cliente só tem contato: convida ao portal — lá ele vê o pedido e troca.
+      supabase.functions
+        .invoke("convidar-cliente", { body: { cliente_id: input.clienteId } })
+        .catch((err) => console.error("convidar-cliente falhou", err));
+    }
+  }
+  return { id: r.id, jaExistia: r.ja_existia };
+}
+
+/** No PORTAL, o cliente informa a nova senha (grava criptografada, cumpre o pedido). */
+export async function definirSenhaClientePortal(solicitacaoId: string, senha: string): Promise<void> {
+  const { error } = await supabase.rpc("cliente_definir_senha_meu_inss", {
+    p_solicitacao_id: solicitacaoId,
+    p_senha: senha,
+  });
+  if (error) throw error;
 }
