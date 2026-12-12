@@ -92,7 +92,7 @@ function BoasVindasPage() {
           Olá{primeiroNome ? `, ${primeiroNome}` : ""}!
         </h1>
         <p className="text-base text-muted-foreground">
-          Você agora faz parte do Legal Connect — a plataforma de gestão de
+          Você agora faz parte da Ampavia — a plataforma de gestão de
           casos do escritório{" "}
           <strong className="text-foreground">{nomeDoEscritorio(escritorio)}</strong>.
         </p>
@@ -190,7 +190,7 @@ function InternoConcluir() {
               className="text-sm leading-snug cursor-pointer select-none"
             >
               Li e concordo com os termos de uso e a política de privacidade do
-              Legal Connect, e me comprometo a tratar com sigilo
+              Ampavia, e me comprometo a tratar com sigilo
               profissional os dados pessoais dos clientes.
             </label>
           </div>

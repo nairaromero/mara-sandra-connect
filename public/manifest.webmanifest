@@ -1,13 +1,13 @@
 {
-  "name": "Legal Connect",
-  "short_name": "Legal Connect",
-  "description": "Gestão de casos previdenciários para escritórios e parceiros.",
+  "name": "Ampavia",
+  "short_name": "Ampavia",
+  "description": "Ampavia — a inteligência que conecta a advocacia. Gestão de casos, IA e portal do cliente.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#FCFAF6",
-  "theme_color": "#16243D",
+  "background_color": "#F5F7F7",
+  "theme_color": "#123B40",
   "lang": "pt-BR",
   "icons": [
     { "src": "/marca/app-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

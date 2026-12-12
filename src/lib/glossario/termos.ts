@@ -923,11 +923,11 @@ export const TERMOS: Array<Termo> = [
   // -------------------------------------------------------------------------
   {
     id: "legal-connect",
-    termo: "Legal Connect",
-    sinonimos: ["marca do produto", "logo"],
+    termo: "Ampavia",
+    sinonimos: ["marca do produto", "logo", "Legal Connect"],
     categoria: "plataforma",
     definicao:
-      "O nome e a marca do produto — os dois anéis entrelaçados, azul-marinho e dourado. Aparece onde ainda não se sabe (ou não importa) o escritório: tela de entrada, criar/redefinir senha, aba do navegador, ícone do app, cabeçalho dos e-mails, QG e o “por Legal Connect” no rodapé. Dentro do sistema, a barra lateral mostra a marca do escritório, com o “por Legal Connect” embaixo.",
+      "O nome e a marca do produto — o símbolo em “A” com arco interno (branco e dourado sobre verde-petróleo). Aparece onde ainda não se sabe (ou não importa) o escritório: tela de entrada, criar/redefinir senha, aba do navegador, ícone do app, cabeçalho dos e-mails, QG e o “por Ampavia” no rodapé. Dentro do sistema, a barra lateral mostra a marca do escritório, com o “por Ampavia” embaixo.",
     veja: ["plataforma", "escritorio"],
   },
   {
@@ -1113,7 +1113,7 @@ export const TERMOS: Array<Termo> = [
   },
   {
     id: "board",
-    termo: "Board (Legal Connect)",
+    termo: "Board (Ampavia)",
     sinonimos: ["quadro", "cards", "issue"],
     categoria: "tecnico",
     publico: "interno",
