@@ -126,7 +126,6 @@ interface EventoParceiro {
 // Pedido de autorização de contato com o cliente (equipe → parceiro), por caso.
 interface AutorizacaoPendente {
   id: string;
-  fase: string | null;
   clientes: { id: string; nome: string } | null;
 }
 
@@ -324,7 +323,7 @@ export function TarefasParceiro() {
         (() => {
           let aq = supabase
             .from("casos")
-            .select("id, fase, contato_pedido_em, clientes(id, nome)")
+            .select("id, contato_pedido_em, clientes(id, nome)")
             .not("contato_pedido_em", "is", null)
             .eq("contato_cliente", false);
           if (parceiroAlvo) aq = aq.eq("parceiro_id", parceiroAlvo);
@@ -378,7 +377,10 @@ export function TarefasParceiro() {
       });
     }
     for (const a of autorizacoes) {
-      porFase.get(colunaDaFase(a.fase))!.push({
+      // Prioridade máxima (Naira, 12/12): o pedido de autorização vai SEMPRE na
+      // 1ª coluna ("Em análise"), independente da fase do caso — senão some no
+      // "box judicial" quando o caso avança. O sort abaixo ainda o põe no topo.
+      porFase.get(FASE_ANALISE)!.push({
         kind: "autorizacao",
         key: `a:${a.id}`,
         casoId: a.id,
@@ -388,6 +390,10 @@ export function TarefasParceiro() {
     }
     for (const cards of porFase.values()) {
       cards.sort((a, b) => {
+        // Autorização de contato no TOPO da coluna (prioridade máxima).
+        const pa = a.kind === "autorizacao" ? 0 : 1;
+        const pb = b.kind === "autorizacao" ? 0 : 1;
+        if (pa !== pb) return pa - pb;
         if (a.quando && b.quando) return a.quando.localeCompare(b.quando);
         if (a.quando) return -1;
         if (b.quando) return 1;
