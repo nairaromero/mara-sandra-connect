@@ -1,0 +1,47 @@
+/* AMPAVIA — tokens da marca (Manual v1.0)
+   Fonte: AMPAVIA_Manual_da_Marca.docx. Cores exatas do manual.
+   Uso: importar e mapear nos tokens de UI (tema claro e escuro). */
+
+:root {
+  /* Cores da marca (valores oficiais do manual) */
+  --ampavia-petrol: #123B40;        /* verde-petróleo principal */
+  --ampavia-gold:   #C7AA72;        /* dourado de destaque */
+  --ampavia-white:  #FFFFFF;
+  --ampavia-green-aux: #507176;     /* verde acinzentado auxiliar */
+  --ampavia-bg-light:  #F5F7F7;     /* fundo claro */
+  --ampavia-ink:    #183034;        /* texto escuro */
+
+  /* Tema claro (padrão) */
+  --bg:        var(--ampavia-bg-light);
+  --surface:   var(--ampavia-white);
+  --text:      var(--ampavia-ink);
+  --text-muted: var(--ampavia-green-aux);
+  --brand:     var(--ampavia-petrol);
+  --accent:    var(--ampavia-gold);
+  --border:    #E2E8E8;
+
+  /* Tipografia */
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* pesos usados: 400 (corpo), 500 (realce), 600 (subtítulos), 700 (assinatura) */
+}
+
+/* Tema escuro */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:        #0E2B2F;
+    --surface:   #143438;
+    --text:      #EAF0F0;
+    --text-muted: #9FB2B4;
+    --brand:     #FFFFFF;        /* a assinatura fica branca sobre petróleo */
+    --accent:    var(--ampavia-gold);
+    --border:    #244A4E;
+  }
+}
+
+/* Regras do manual:
+   - WCAG AA em todo texto.
+   - Dourado (#C7AA72) NUNCA como texto pequeno sobre branco (contraste insuficiente);
+     usar dourado para destaques/ícones/linhas, não para corpo de texto claro.
+   - "AMPAVIA" em CAIXA ALTA só na assinatura; "Ampavia" em texto corrido.
+   - Preservar área livre ao redor do símbolo; não distorcer, não sombrear, não trocar cores.
+   - Separar a identidade AMPAVIA da personalização de cada escritório (escritorio_config.marca). */

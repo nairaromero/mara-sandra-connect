@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 110" role="img" aria-label="Ampavia — Legal Technology">
+  <rect x="6" y="19" width="72" height="72" rx="17" fill="#123B40"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(6,19) scale(0.72)">
+    <path d="M50 27 L29.5 73" stroke="#FFFFFF" stroke-width="9"/>
+    <path d="M50 27 L70.5 73" stroke="#FFFFFF" stroke-width="9"/>
+    <path d="M36.5 57 Q50 45.5 63.5 57" stroke="#C7AA72" stroke-width="7.5"/>
+  </g>
+  <text x="96" y="58" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="36" letter-spacing="1.5" fill="#123B40">AMPAVIA</text>
+  <text x="98" y="79" font-family="Inter, Arial, sans-serif" font-weight="600" font-size="12" letter-spacing="4" fill="#507176">LEGAL TECHNOLOGY</text>
+</svg>

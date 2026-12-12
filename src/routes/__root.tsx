@@ -87,11 +87,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: "Legal Connect" },
-      { name: "description", content: "Legal Connect: gestão de casos previdenciários para escritórios e parceiros." },
-      { name: "theme-color", content: "#16243D" },
+      { title: "Ampavia" },
+      { name: "description", content: "Ampavia: gestão de casos previdenciários, IA e portal do cliente para escritórios e parceiros." },
+      { name: "theme-color", content: "#123B40" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
-      { name: "apple-mobile-web-app-title", content: "Legal Connect" },
+      { name: "apple-mobile-web-app-title", content: "Ampavia" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
     ],
     links: [

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Ampavia">
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M50 27 L29.5 73" stroke-width="9"/>
+    <path d="M50 27 L70.5 73" stroke-width="9"/>
+    <path d="M36.5 57 Q50 45.5 63.5 57" stroke-width="7.5"/>
+  </g>
+</svg>

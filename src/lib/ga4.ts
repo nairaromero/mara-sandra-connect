@@ -3,7 +3,7 @@
 // para a Mara ver anúncio e site num relatório só e marcar `clique_whatsapp`
 // como conversão uma única vez.
 //
-// Só nas páginas públicas: as telas autenticadas do Legal Connect NÃO carregam
+// Só nas páginas públicas: as telas autenticadas do Ampavia NÃO carregam
 // o GA4 (dados de clientes; sem previsão na política de privacidade para isso).
 export const GA4_ID = "G-Q9WHH6PW7X";
 

@@ -88,7 +88,7 @@ export function EscritorioMarcaCard() {
         </CardTitle>
         <CardDescription>
           O que aparece na barra lateral do sistema, nos e-mails e nas mensagens deste escritório. Antes do login e no rodapé
-          fica a marca do produto (Legal Connect).
+          fica a marca do produto (Ampavia).
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">

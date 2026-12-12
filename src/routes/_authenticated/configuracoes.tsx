@@ -524,7 +524,7 @@ function ConfiguracoesPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-sm text-muted-foreground space-y-1">
-                <p>Legal Connect — gestão de casos previdenciários para escritórios e parceiros</p>
+                <p>Ampavia — gestão de casos previdenciários para escritórios e parceiros</p>
                 <p className="text-xs">Versão beta</p>
               </CardContent>
             </Card>

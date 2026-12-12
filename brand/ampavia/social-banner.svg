@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="Ampavia — A inteligência que conecta a advocacia">
+  <rect width="1200" height="630" fill="#123B40"/>
+  <rect width="1200" height="630" fill="url(#g)" opacity="0.5"/>
+  <defs>
+    <radialGradient id="g" cx="50%" cy="28%" r="70%">
+      <stop offset="0%" stop-color="#1b5157"/>
+      <stop offset="100%" stop-color="#123B40"/>
+    </radialGradient>
+  </defs>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(525,120) scale(1.5)">
+    <path d="M50 27 L29.5 73" stroke="#FFFFFF" stroke-width="9"/>
+    <path d="M50 27 L70.5 73" stroke="#FFFFFF" stroke-width="9"/>
+    <path d="M36.5 57 Q50 45.5 63.5 57" stroke="#C7AA72" stroke-width="7.5"/>
+  </g>
+  <text x="600" y="375" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="92" letter-spacing="6" fill="#FFFFFF">AMPAVIA</text>
+  <rect x="560" y="405" width="80" height="4" rx="2" fill="#C7AA72"/>
+  <text x="600" y="462" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="500" font-size="30" letter-spacing="1" fill="#D9E0E0">A inteligência que conecta a advocacia.</text>
+  <text x="600" y="548" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="600" font-size="16" letter-spacing="5" fill="#C7AA72">LEGAL TECHNOLOGY</text>
+</svg>

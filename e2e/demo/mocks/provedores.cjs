@@ -256,7 +256,7 @@ main{max-width:820px;margin:0 auto;padding:24px}.msg{margin:18px 0}.quem{font-si
 .balao{background:#fff;border:1px solid #e8e6df;border-radius:12px;padding:14px 16px;line-height:1.5}.eu .balao{background:#f0efe9}
 table{border-collapse:collapse;width:100%;margin-top:8px;font-size:14px}td,th{border-bottom:1px solid #e8e6df;padding:6px 8px;text-align:left}
 code{background:#f0efe9;padding:1px 5px;border-radius:4px;font-size:13px}.vazio{color:#6b6a63;text-align:center;padding:60px}</style></head>
-<body><header>Claude <span class="tag">simulação local · conector MCP "Legal Connect"</span></header>
+<body><header>Claude <span class="tag">simulação local · conector MCP "Ampavia"</span></header>
 <main>${bolhas || '<div class="vazio">Aguardando a conversa…</div>'}</main></body></html>`;
 }
 
@@ -300,7 +300,7 @@ p{color:#5f6368;line-height:1.5}.email{display:inline-block;border:1px solid #da
 .perm{text-align:left;background:#f8f9fa;border-radius:8px;padding:12px 16px;margin:0 0 22px;font-size:14px}
 button{background:#1a73e8;color:#fff;border:0;border-radius:6px;padding:10px 26px;font-size:15px;cursor:pointer}.tag{font-size:11px;color:#b45309;background:#fef3c7;border-radius:6px;padding:2px 8px;display:inline-block;margin-bottom:8px}</style></head>
 <body><div class="card"><span class="tag">simulação local — nenhum dado vai ao Google</span><div class="g"><b>G</b><i>o</i><u>o</u><b>g</b><s>l</s><i>e</i></div>
-<h1>Legal Connect quer acessar sua Conta do Google</h1><div class="email">${esc(estado.config.gmail_email)}</div>
+<h1>Ampavia quer acessar sua Conta do Google</h1><div class="email">${esc(estado.config.gmail_email)}</div>
 <div class="perm">✉️ Ler os e-mails da caixa do INSS (somente leitura)</div>
 <form method="get" action="${esc(redirect)}"><input type="hidden" name="code" value="mock-code-${Date.now()}"><input type="hidden" name="state" value="${esc(state)}"><button type="submit" id="permitir">Permitir</button></form>
 <p style="font-size:12px;margin-top:18px">redireciona para <code>${esc(destino.slice(0, 60))}…</code></p></div></body></html>`);
