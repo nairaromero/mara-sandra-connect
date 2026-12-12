@@ -122,6 +122,7 @@ import {
   prazoSugeridoSenha,
   type PedidoSenhaAberto,
 } from "@/lib/documentos/senha-meu-inss";
+import { mensagemDaFuncao } from "@/lib/funcao-erro";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1738,7 +1739,9 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
       });
       const data = resp.data as { ok?: boolean; error?: string; warning?: string } | null;
       if (resp.error || data?.error || !data?.ok) {
-        throw new Error(data?.error || resp.error?.message || "Não consegui trocar o login");
+        // Mostra a frase real da function (ex.: "este e-mail já é de outra conta"),
+        // não o genérico "Edge Function returned a non-2xx status code".
+        throw new Error(await mensagemDaFuncao(resp, "Não consegui trocar o login"));
       }
       setClLoginAtual(novo);
       if (data.warning) toast.warning(data.warning);
