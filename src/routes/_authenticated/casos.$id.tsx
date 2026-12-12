@@ -117,6 +117,7 @@ import {
   buscarPedidoSenhaAberto,
   ehPedidoSenhaMeuInss,
   mensagemErroSenha,
+  pedirTrocaSenhaCliente,
   pedirTrocaSenhaMeuInss,
   prazoSugeridoSenha,
   type PedidoSenhaAberto,
@@ -1823,6 +1824,8 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
   const [motivoPedidoSenha, setMotivoPedidoSenha] = useState("");
   const [enviandoPedidoSenha, setEnviandoPedidoSenha] = useState(false);
   const [informandoSenhaPedido, setInformandoSenhaPedido] = useState(false);
+  // Destino do pedido de troca de senha: parceiro (legado) ou cliente (contato).
+  const [destinoPedidoSenha, setDestinoPedidoSenha] = useState<"parceiro" | "cliente">("parceiro");
 
   const recarregarPedidoSenha = useCallback(async () => {
     try {
@@ -1839,7 +1842,8 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
     void recarregarPedidoSenha();
   }, [recarregarPedidoSenha]);
 
-  function abrirDialogPedirSenha() {
+  function abrirDialogPedirSenha(destino: "parceiro" | "cliente") {
+    setDestinoPedidoSenha(destino);
     setPrazoPedidoSenha(prazoSugeridoSenha());
     setMotivoPedidoSenha("");
     setAbrirPedirSenha(true);
@@ -1849,16 +1853,33 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
     if (enviandoPedidoSenha) return;
     setEnviandoPedidoSenha(true);
     try {
-      const r = await pedirTrocaSenhaMeuInss({
-        casoId: caso.id,
-        prazo: prazoPedidoSenha,
-        motivo: motivoPedidoSenha,
-      });
-      toast.success(
-        r.jaExistia
-          ? "Já havia um pedido de troca aberto para este cliente."
-          : "Pedido enviado ao parceiro — você recebe uma tarefa quando ele trocar a senha.",
-      );
+      if (destinoPedidoSenha === "cliente") {
+        const r = await pedirTrocaSenhaCliente({
+          casoId: caso.id,
+          clienteId: cliente.id,
+          temLogin: !!cliente.usuario_id,
+          prazo: prazoPedidoSenha,
+          motivo: motivoPedidoSenha,
+        });
+        toast.success(
+          r.jaExistia
+            ? "Já havia um pedido de troca aberto para este cliente."
+            : cliente.usuario_id
+              ? "Pedido enviado ao cliente — ele troca a senha pelo portal."
+              : "Convite enviado ao cliente — ele cria o acesso e troca a senha pelo portal.",
+        );
+      } else {
+        const r = await pedirTrocaSenhaMeuInss({
+          casoId: caso.id,
+          prazo: prazoPedidoSenha,
+          motivo: motivoPedidoSenha,
+        });
+        toast.success(
+          r.jaExistia
+            ? "Já havia um pedido de troca aberto para este cliente."
+            : "Pedido enviado ao parceiro — você recebe uma tarefa quando ele trocar a senha.",
+        );
+      }
       setAbrirPedirSenha(false);
       await recarregarPedidoSenha();
     } catch (err) {
@@ -1976,13 +1997,13 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
                 </div>
               </div>
             )}
-            {isInterno && pode("senha_inss:ler") && (pedidoSenha || caso.parceiro_id) && (
+            {isInterno && pode("senha_inss:ler") && (pedidoSenha || caso.parceiro_id || caso.contato_cliente) && (
               <div className="flex items-center justify-end gap-2 text-xs">
                 {pedidoSenha ? (
                   <span className="flex items-center gap-1 min-w-0 text-muted-foreground">
                     <Clock className="h-3.5 w-3.5 shrink-0 text-warning" />
                     <span className="truncate">
-                      Troca pedida ao parceiro em{" "}
+                      Troca pedida {pedidoSenha.visivel_cliente ? "ao cliente" : "ao parceiro"} em{" "}
                       {formatarBR(pedidoSenha.data_solicitacao, {
                         day: "2-digit",
                         month: "2-digit",
@@ -1998,12 +2019,23 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
                         : ""}
                     </span>
                   </span>
+                ) : caso.contato_cliente ? (
+                  // Com contato ligado, pede direto ao cliente (ele troca pelo portal).
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => abrirDialogPedirSenha("cliente")}
+                  >
+                    <Send className="h-3.5 w-3.5 mr-1" />
+                    Pedir troca ao cliente
+                  </Button>
                 ) : (
                   <Button
                     size="sm"
                     variant="ghost"
                     className="h-7 px-2 text-xs"
-                    onClick={abrirDialogPedirSenha}
+                    onClick={() => abrirDialogPedirSenha("parceiro")}
                   >
                     <Send className="h-3.5 w-3.5 mr-1" />
                     Pedir troca ao parceiro
@@ -2378,14 +2410,15 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
                     Pedir troca da senha do Meu INSS
                   </DialogTitle>
                   <DialogDescription>
-                    {parceiro?.nome || "O parceiro"} recebe um e-mail e o pedido nas tarefas dele.
-                    Quando ele informar a nova senha, você recebe uma tarefa avisando.
+                    {destinoPedidoSenha === "cliente"
+                      ? "O cliente recebe um e-mail (ou um convite ao portal) e troca a senha logado no portal — nunca manda a senha por e-mail. Quando ele trocar, você recebe uma tarefa avisando."
+                      : `${parceiro?.nome || "O parceiro"} recebe um e-mail e o pedido nas tarefas dele. Quando ele informar a nova senha, você recebe uma tarefa avisando.`}
                   </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-3">
                   <div className="space-y-1">
                     <Label htmlFor="pedido-senha-prazo" className="text-xs">
-                      Prazo para o parceiro
+                      {destinoPedidoSenha === "cliente" ? "Prazo para o cliente" : "Prazo para o parceiro"}
                     </Label>
                     <Input
                       id="pedido-senha-prazo"
@@ -2394,7 +2427,8 @@ function TabVisaoGeral(props: TabVisaoGeralProps) {
                       onChange={(e) => setPrazoPedidoSenha(e.target.value)}
                     />
                     <p className="text-xs text-muted-foreground">
-                      Sugestão: 3 dias úteis. O parceiro recebe lembretes perto do prazo.
+                      Sugestão: 3 dias úteis.
+                      {destinoPedidoSenha === "cliente" ? "" : " O parceiro recebe lembretes perto do prazo."}
                     </p>
                   </div>
                   <div className="space-y-1">

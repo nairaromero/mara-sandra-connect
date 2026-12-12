@@ -91,8 +91,10 @@ $function$;
 
 -- ---------------------------------------------------------------------------
 -- 2. set_senha_meu_inss: + ramo 'cliente' (o próprio cliente grava a sua senha).
---    Base: def VIVA de produção. Mudanças: ramo 'cliente' (sou_este_cliente) e o
---    cumprimento dos pedidos abertos também quando quem grava é o cliente.
+--    Base: def VIVA de PRODUÇÃO (pg_get_functiondef — mantém a régua senha_inss:ler
+--    do interno, o parceiro_pode_senha_meu_inss com aceite e o exigir_no_escritorio).
+--    Única mudança: ramo 'cliente' (sou_este_cliente) e o cumprimento também
+--    quando quem grava é o cliente.
 -- ---------------------------------------------------------------------------
 create or replace function public.set_senha_meu_inss(p_cliente_id uuid, p_senha text)
 returns void language plpgsql security definer set search_path to 'public', 'extensions'
@@ -100,15 +102,14 @@ as $function$
 declare
   v_key text; v_tipo text; v_pode boolean;
 begin
-  select tipo into v_tipo from public.usuarios where id = auth.uid();
+  perform private.exigir_no_escritorio('public.clientes', p_cliente_id);
+  v_tipo := private.meu_tipo();
 
   if v_tipo = 'interno' then
-    v_pode := true;
+    -- ver a senha e trocar a senha são a mesma régua (senha_inss:ler)
+    v_pode := private.tem_permissao('senha_inss:ler');
   elsif v_tipo = 'parceiro' then
-    select exists (
-      select 1 from public.casos c
-      where c.cliente_id = p_cliente_id and c.parceiro_id = auth.uid()
-    ) into v_pode;
+    v_pode := private.parceiro_pode_senha_meu_inss(p_cliente_id);
   elsif v_tipo = 'cliente' then
     -- O PRÓPRIO cliente define a sua senha (fluxo do portal). sou_este_cliente
     -- confere portal ativo + ser este cliente no escritório ativo.
