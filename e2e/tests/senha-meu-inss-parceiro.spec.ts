@@ -94,6 +94,10 @@ test.beforeAll(async () => {
   const s2 = `Senha Alterar ${Date.now()}`;
   const r2 = await seedClienteCaso(admin, { sufixo: s2, parceiroId });
   caso2 = { ...r2, nome: `[E2E] ${s2}` };
+
+  // Caso de PARCEIRO SEM contato com o cliente: é o cenário do pedido ao parceiro.
+  // Com o contato ligado (default), o botão passa a ser "Pedir troca ao cliente".
+  await admin.from("casos").update({ contato_cliente: false }).in("id", [r1.casoId, r2.casoId]);
 });
 
 test.afterAll(async () => {
